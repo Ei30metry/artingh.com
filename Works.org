@@ -1,0 +1,11 @@
+#+author: Artin Ghasivand
+#+title: Works
+
+* Papers
+Haskell is the best programming language ever
+
+* Projects
+Blah
+
+* Talks
+Foo
