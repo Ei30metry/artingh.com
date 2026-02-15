@@ -1,0 +1,122 @@
+#+AUTHOR: Artin Ghasivand
+#+Title: Using GADTs to implement smart context lookups
+#+FILETAGS: :htc:haskell:
+
+HTC's source code is what most people would call "simple Haskell". We don't use many type-system tricks, and I guess the only GHC extension that I've found extremely handy is PatternSynonyms. More on that later. This doesn't mean that using such features is bad or discouraged though, it's because there haven't been many places were using such tricks would make our lives any easier, or the code safer.
+
+I have found one very neat use case for a pretty well-known type-system feature that I've really liked though: GADTs.
+
+Here is a fun little story, the one-to-one correspondance between the function equation and the rules came naturally! I didn't have to put any amount of energy into achieving it. Why? well, because the signatures of the functions and judgements matched pretty neatly, after all, the former was written using the latter. But inference rules are only solely comprised of judgements, they also have many other bits. The most frequent one being looking up in the context.
+
+Unlike judgements, the type of these lookup is not always the same. Here are all of the ways we can lookup in Gamma -- forget about the constraints. They don't live in Gamma in the implementation.
+
+#+begin_src latex
+\begin{enumerate}
+  \item Internal type variables: $(\alpha : \kappa) \in \Gamma$
+  \item Source program term variables: $(\mathsf{var} var : \sigma) \in \Gamma$
+  \item Data constructor: $(\mathsf{data} \mathsf{K} : \overline{\psi} (T \overline{\tau})) \in \Gamma$
+  \item Pattern synonyms: $(\mathsf{pattern} dir \mathsf{P} : \forall \overline{\alpha : \kappa}. \overline{Q_r} \Rightarrow \overline{\psi}\sigma) \in \Gamma$
+  \item Internal type constructors: $(\mathsf{tycon} T : \kappa) \in \Gamma$
+  \item Source program scoped type variables: $(\mathsf{tyvar} \mathsf{a} = \tau : \kappa) \in \Gamma$
+  \item Source program program type constructors: $(\mathsf{type} \mathsf{T} = T : \kappa) \in \Gamma$
+\end{enumerate}
+#+end_src
+
+Here is HTC's definition for Gamma:
+#+begin_src haskell
+-- \Gamma in the spec
+data Gamma =
+  MkGamma
+    { tyCons   :: [(TTyCon, (TyCon, Kappa))]
+    , dataCons :: [(TDataCon, DataConType)]
+    , patSyns  :: [(TPatSyn, (PatSynDir, PatSynType))]
+    , delta    :: Delta
+    }
+    deriving Show
+
+-- \Delta in the spec
+data Delta =
+  MkDelta
+    { scopedTyVars :: [(TVar,  (Tau, Kappa))]
+    , skolems      :: [(SkolTyVar, Kappa)]
+    , variables    :: [(TVar,  Sigma)]
+    }
+    deriving Show
+#+end_src
+
+Now the question is, how can we write a function with the signature:
+#+begin_src haskell
+lookupGamma :: forall a. Gamma -> GammaKey a -> Either TcError a
+#+end_src
+Where ~a~ could be any of the things we store in our context? GADTs!
+This is on of the most well-known and easiest usages of GADTs. First we need to define the GammaKey datatype. It should be indexed with the result type of the lookup. Here is the full definition:
+#+begin_src haskell
+data GammaKey result where
+  GSkol        :: SkolTyVar -> GammaKey Kappa
+  GTVar        :: TVar -> GammaKey Sigma
+  GScopedTyVar :: TVar -> GammaKey (Tau, Kappa)
+  GDataCon     :: TDataCon -> GammaKey DataConType
+  GPatSyn      :: TPatSyn -> GammaKey (PatSynDir, PatSynType)
+  GKP          :: ConLike -> GammaKey KPLookupRes
+  GTyCon       :: TTyCon -> GammaKey (TyCon, Kappa)
+
+deriving instance Show (GammaKey a)
+
+data KPLookupRes
+  = PatSynRes PatSynDir PatSynType
+  | DataConRes DataConType
+  deriving Show
+#+end_src
+What about the definition of our ~lookupGamma~? How are we going to define that? after all, we can't pattern match on the index! The answer is pretty easy, all we need is a wrapper function around the actual lookup functions that do the job:
+#+begin_src haskell
+lookupGamma :: Gamma -> GammaKey r -> Either TcError r
+lookupGamma gamma (GSkol skol)       = lookupSkolemKind (delta gamma) skol
+lookupGamma gamma (GTVar tvar)       = lookupTVarType (delta gamma) tvar
+lookupGamma gamma (GScopedTyVar var) = lookupScopedTyVar (delta gamma) var
+lookupGamma gamma (GDataCon dataCon) = lookupDataCon gamma dataCon
+lookupGamma gamma (GTyCon tyCon)     = lookupTyCon gamma tyCon
+lookupGamma gamma (GPatSyn patSyn)   = lookupPatSyn gamma patSyn
+lookupGamma gamma (GKP conLike)
+  = case uncurry PatSynRes <$> lookupGamma gamma (GPatSyn conLike) of
+      Left _ -> DataConRes <$> lookupGamma gamma (GDataCon conLike)
+      x      -> x
+#+end_src
+And that's it! We can now have our cake and eat it too! Here are some examples of our lookupGamma function used in the typechecker:
+
+- Rule: HeadExpr-PatSyn
+  Rule: HeadExpr-Con
+#+begin_src haskell
+-- | Rule: HeadExpr-Con
+-- | Rule: HeadExpr-PatSyn
+tcHeadExpr gamma (HConLike kp) = do
+  res <- lookupGammaTc gamma (GKP kp)
+  let sigma = case res of
+        DataConRes  dct -> fromDataConType dct
+        PatSynRes _ pst -> fromPatSynType pst
+  traceTc "tcHeadExpr-HeadExpr-{Con,PatSyn}" $
+    vsep [pretty "kp    =" <+> pretty kp
+         ,pretty "sigma =" <+> pretty sigma]
+  pure sigma
+#+end_src
+
+- Rule: HeadTyp-Var
+  #+begin_src haskell
+-- | Rule: HeadTyp-Var
+tcHeadTyp gamma (HVar var) = do
+  (tau, kappa) <- lookupGammaTc gamma (GScopedTyVar var)
+  traceTc "tcHeadTyp-HeadTyp-Var" $
+    vsep [pretty "tau   =" <+> pretty tau
+         ,pretty "kappa =" <+> pretty kappa]
+  return (tautosigma tau, kappa)
+#+end_src
+
+- Rule: HeadTyp-TyCon
+  #+begin_src haskell
+-- | Rule: HeadTyp-TyCon
+tcHeadTyp gamma (HConLike tyCon) = do
+  (tyCon, kappa) <- lookupGammaTc gamma (GTyCon tyCon)
+  traceTc "tcHeadTyp-HeadTyp-TyCon" $
+    vsep [pretty "tyCon =" <+> pretty tyCon
+         ,pretty "kappa =" <+> pretty kappa]
+  pure (TyConS tyCon, kappa)
+  #+end_src

@@ -1,0 +1,2 @@
+#+author: Artin Ghasivand
+#+title: Abstraction in art and mathematics

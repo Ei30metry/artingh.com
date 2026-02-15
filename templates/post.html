@@ -1,11 +1,18 @@
 <article>
-    <section class="header">
+  <section class="header">
+    <div class="info">
         Posted on $date$
         $if(author)$
             by $author$
         $endif$
-    </section>
-    <section>
+    </div>
+    <div class="info">
+      $if(tags)$
+      Tags: $tags$
+      $endif$
+    </div>
+  </section>
+  <section>
         $body$
-    </section>
+  </section>
 </article>

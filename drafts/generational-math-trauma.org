@@ -1,0 +1,6 @@
+#+author: Artin Ghasivand
+#+title: Generational math trauma
+
+"You are now a high school freshman; which means you should probably accept that you can't understand your math classes without without grinding your teeth everday. Math is HARD. I failed my Caluclus I class during my freshmen year and never got an A in math again."
+
+I hope by reading the above, you realized that you didn't empathize with the kid on the other end of the conversation, and that your time would be much better spent by binge-reading my HTC (The Haskell Typechecker) posts and then planning to join me in adding a dependenty type theory to it. Unfortunately though, the type theory bits aside, that is not the experience of most of the people I know. Most of them have already been subjected to what I'm starting to call the "Generational math trauma".

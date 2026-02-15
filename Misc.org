@@ -1,0 +1,46 @@
+#+author: Artin Ghasivand
+#+title: Miscellaneous
+
+- Ei30metry is pronounced "Asymmetry".
+- You can find my Emacs config [[https://github.com/Ei30metry/Eimux][here]].
+- I use [[https://github.com/nix-darwin/nix-darwin?tab=readme-ov-file#readme][nix-darwin]].
+
+* Favorite books
+- The Dune series by Frank Herbert
+- Type Theory and Formal Proof: and introduction by Rob Nederpelt and Herman Geuvers
+- Philosophical Investigations by Ludwig Wittgenstein
+- Waking Up by Sam Harris
+- In praise of Idleness by Bertrand Russell
+- Lectures on the Philosophy of Mathematics
+- Programming Language Foundatins in Agda by Philip Wadler, Wen Kokke, and Jeremy G. Siek
+- The Origin of Species by Charles Darwin
+- Plain Style: A Guide to Written English by Chrsitopher Lasch
+# * Favorite blog posts
+# - [[https://lexi-lambda.github.io/blog/2021/03/25/an-introduction-to-typeclass-metaprogramming/][An introduction to typeclass metaprogramming]] by Alexis King
+# - [[https://lexi-lambda.github.io/blog/2019/11/05/parse-don-t-validate/][Parse, don't validate]] by Alexis King
+# * Favorite movies and tv series
+# I don't watch a lot of movies or serires but here are some of my favorite ones:
+# - Gennedy Tartakovsky's Primal
+# - A lot of Batman stuff ...
+#   - Batman: The Animated Series
+#   - Batman: Caped Crusader
+#   - The New Batman Adventures
+#   - The Batman movie
+#   - The Dark Knight
+#   - The Dark Knight Rises
+# - WALL-E
+# - Life is beautiful directed by Roberto Benigni
+# - The Pianist
+# - Samurai Jack
+# - The Big Bang Theory
+# - Dune
+# - Dune: Part Two
+# - Good Will Hunting
+# - Your Name.
+# - Hachi: A Dog's Tale
+* Favorite talks and youtube videos
+- [[https://youtu.be/IOiZatlZtGU?si=X2m1Oe5MUlstSRUr][Propositions as Types]] by Philip Wadler
+- [[https://youtu.be/OyfBQmvr2Hc?si=eT0XiIZRpNksem2P][The Most Beautiful Program Ever Written]] by William Byrd
+- [[https://youtu.be/i0UTeQfnzfM?si=Lf5tUytumJDqCxRN][Beauty is suffering - The Mathematician​]]: Andrew Wiles's story
+- [[https://youtu.be/5vqB0GELyfg?si=zAHlCspmQ7VH1aFE][@rae: Thought on Haskell]] series by Richard Eisenberg
+- [[https://youtu.be/qTncc2lI6OI?si=R7aARF907T6NU4tf][Emacs mindset and Unix Philosophy]] by Protesilaos Stavrou

@@ -1,0 +1,13 @@
+#+AUTHOR: Artin Ghasivand
+#+TITLE: The exact moment I fell for Haskell
+#+FILETAGS: :haskell:
+
+Haskell is the biggest gateway drug of them all. It lures you in with its terse syntax beautiful and, and its functional paradigm, and then one day, you open your eyes and realize you are 400 pages deep in an introductory Haskell book just to learn how to print everyeone's favorite code snippet of all time: putStrLn "Hello world!". But that's not even the best part. The best part is that most Haskellers are sold even 350 pages before that. I don't know what it is that makes pattern matching so attractive, but that's just the way it is.
+
+The description I just gave you is just half of my story, the thing that
+
+I remember the exact moment I fell in love with Haskell. I was listening to Monster theme by Jon Hopkins and reading about Applicatives when I saw:
+#+begin_src haskell
+(+) <$> [1,2,3,4] <*> [5,6,7]
+#+end_src
+and got the most intense goosebumps of my life.

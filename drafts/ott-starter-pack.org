@@ -1,0 +1,6 @@
+#+TITLE: Ott starter pack
+#+AUTHOR: Artin Ghasivand
+#+DATE: <2025-09-27 Sat>
+#+FILETAGS: :test:
+
+TODO
