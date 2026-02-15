@@ -43,15 +43,12 @@ main = hakyllWith config $ do
             >>= loadAndApplyTemplate "templates/default.html" defaultContext
             >>= relativizeUrls
 
-    -- TODO: Transpos this line with the one blow
-    tags <- buildTags "posts/*" (fromCapture "tags/*.html")
-
     match "posts/*" $ do
-        route $ setExtension "html"
-        compile $ orgPandocCompiler
-            >>= loadAndApplyTemplate "templates/post.html"    (postCtxWithTags tags)
-            >>= loadAndApplyTemplate "templates/default.html" (postCtxWithTags tags)
-            >>= relativizeUrls
+        route tempRoute
+        route $ customRoute (\i -> ".." </> "_temp" </> toFilePath i)
+        compile $ orgPandocCompiler >>= fromOrgCompiler >>= relativizeUrls
+
+    tags <- buildTags "_temp/posts/*.org" (fromCapture "tags/*")
 
     tagsRules tags $ \tag pat -> do
       let title = "Posts tagged \"" ++ tag ++ "\""
@@ -66,6 +63,17 @@ main = hakyllWith config $ do
             >>= loadAndApplyTemplate "templates/tag.html" ctx
             >>= loadAndApplyTemplate "templates/default.html" ctx
             >>= relativizeUrls
+    match blogPattern $ do
+      route cleanRouteFromTemp
+      compile $ do
+          let
+              context =  blogContext tags
+                      <> defaultContext
+          demotingPandocCompiler
+              >>= applyTemplets [Blog] context
+              >>= saveSnapshot "contents"
+              >>= applyTemplets [Layout] context
+              >>= relativizeUrls
 
     create ["archive.html"] $ do
         route idRoute
@@ -102,70 +110,42 @@ main = hakyllWith config $ do
 
 --------------------------------------------------------------------------------
 
+tempRoute :: Routes
+tempRoute = customRoute tempRoute'
+  where
+    tempRoute i = ".." </> "_temp" </> takeDirectory p </> takeFileName p
+        where p = toFilePath i
+
+cleanRouteFromTemp :: Routes
+cleanRouteFromTemp = customRoute createIndexRoute
+  where
+    createIndexRoute ident =
+        (joinPath . tail . tail . splitDirectories . takeDirectory) p
+            </> (toUrlString . takeBaseName) p
+            </> "index.html"
+        where p = toFilePath ident
+
+cleanRoute :: Routes
+cleanRoute = customRoute createIndexRoute
+  where
+    createIndexRoute ident =
+        takeDirectory p </> takeBaseName p </> "index.html"
+        where p = toFilePath ident
+
 demotingPandocCompiler :: Compiler (Item String)
 demotingPandocCompiler = fmap (fmap demoteHeaders) pandocCompiler
 
 postCtx :: Context String
 postCtx
   = metadataField                <>
-    dateField "date" "%B %e, %Y" <>
     titleField "title"           <>
 
-getUpdatedUTC :: (MonadMetadata m, MonadFail m)
-              => TimeLocale
-              -> Identifier
-              -> m Clock.UTCTime
-getUpdatedUTC locale id' = do
-  metadata <- getMetadata id'
-  let tryField k fmt = lookupString k metadata >>= parseTime' fmt
-  maybe empty' return $ msum [tryField "updated" fmt | fmt <- formats]
-  where
-    parseTime' = parseTimeM True locale
-    empty'     = fail $ "Hakyll.Web.Template.Context.getUpdatedHTC: " ++
-                 "could not parse for " ++
-                 show id'
-    formats    = [ "%a, %d %b %Y %H:%M:%S %Z"
-                 , "%Y-%m-%dT%H:%M:%S%Z"
-                 , "%Y-%m-%d %H:%M:%S%Z"
-                 , "%Y-%m-%d"
-                 , "%B %e, %Y %l:%M %p"
-                 , "%B %e, %Y"
-                 , "%b %d, %Y" ]
-
 feedCtx :: Context String
-feedCtx = updatedField <> postCtx <> bodyField "description"
-
-updatedField :: Context String
-updatedField = field "updated" $ \i -> do
-  let locale = defaultTimeLocale
-  time <- getUpdatedUTC locale $ itemIdentifier i
-  return $ formatTime locale "%Y-%m-%dT%H:%M:%SZ" time
+feedCtx = postCtx <> bodyField "description"
 
 postCtxWithTags :: Tags -> Context String
 postCtxWithTags tags
   = postCtx <> tagsField "tags" tags
-
-orgPandocCompiler :: Compiler (Item String)
-orgPandocCompiler = fmap (fmap demoteHeaders)
-                  $ pandocCompilerWithTransform defaultHakyllReaderOptions
-                                                defaultHakyllWriterOptions
-                                                moveTags
-
-moveTags :: Pandoc -> Pandoc
-moveTags (Pandoc (Meta metaMap) blocks) = Pandoc (Meta metaMap') blocks'
-  where
-    (metaMap', blocks') = go metaMap blocks
-    go metaMap [] = (metaMap, [])
-    go metaMap (b@(RawBlock (Format "org") text) : blocks)
-      | Just rawTags <- T.stripPrefix "#+FILETAGS: " text
-      = let
-          tags = filter (not . T.null) $ T.splitOn ":" rawTags
-        in
-          (M.insert "tags" (MetaList (map MetaString tags)) metaMap, blocks)
-      | otherwise
-      = go metaMap blocks
-    go metaMap (_ : blocks) = (metaMap, blocks)
-
 
 feedConfiguration :: FeedConfiguration
 feedConfiguration
@@ -191,8 +171,18 @@ createFeed name renderingFunction = create [name] $ do
     renderingFunction feedConfiguration feedCtx posts
 
 
--- buildPageContextFromPandocMeta :: Meta -> Context String
--- buildPageContextFromPandocMeta (Meta metaMap)
---   = undefined -- fold emptyContext M.toList metaMap
+fromOrgCompiler :: Item String -> Compiler (Item String)
+fromOrgCompiler = pure . fmap (\s -> (metadatasToStr . orgMetadatas) s ++ s)
 
-pandocMetaToHakyllMetaData = undefined
+orgMetadatas :: String -> [String]
+orgMetadatas = map (format . lower . clean) . takeWhile (/= "") . lines
+  where
+    clean = concat . splitOn ">" . concat . splitOn "#+" . concat . splitOn "<"
+    lower s = (map toLower . takeWhile (/= ':')) s ++ dropWhile (/= ':') s
+
+    -- | Custom format every metadata.
+    format xs@('d' : 'a' : 't' : 'e' : _) = take 16 xs  -- drop weekday str. 2018-05-03 Thu -> 2018-05-03
+    format a                              = a
+
+metadatasToStr :: [String] -> String
+metadatasToStr = ("----------\n" ++) . (++ "----------\n") . unlines
