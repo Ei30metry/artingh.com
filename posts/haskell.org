@@ -1,7 +1,7 @@
 #+TITLE: The best programming language ever
 #+AUTHOR: Artin Ghasivand
 #+DATE: <2025-09-27 Sat>
-#+FILETAGS: :test:
+#+BLOGTAGS: :test:
 
 This is an example post in Haskell
 
