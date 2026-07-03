@@ -3,3 +3,4 @@ dist-newstyle/*
 .stack-work/*
 _site/*
 .DS_store
+.direnv/*
