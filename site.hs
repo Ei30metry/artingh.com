@@ -1,11 +1,14 @@
+{-# LANGUAGE TupleSections #-}
 {-# LANGUAGE OverloadedStrings #-}
 
 import           Hakyll
 import           Text.Pandoc
 import           Data.Time.Format
 import           System.FilePath (takeDirectory, takeBaseName, (</>))
+import           Control.Monad.Error.Class (throwError)
 import qualified Data.Map as M
 import qualified Data.Text as T
+import qualified Data.Text.IO as TIO
 
 --------------------------------------------------------------------------------
 
@@ -25,7 +28,7 @@ main = hakyllWith config $ do
             >>= loadAndApplyTemplate "templates/default.html" defaultContext
             >>= relativizeUrls
 
-    tags <- buildTagsWith orgMetadataProvider "posts/*.org" (fromCapture "tags/*")
+    tags <- buildTagsWith orgTagRulesProvider "posts/*.org" (fromCapture "tags/*")
 
     tagsRules tags $ \tag pat -> do
         let title = "Posts tagged \"" ++ tag ++ "\""
@@ -44,7 +47,7 @@ main = hakyllWith config $ do
     match "posts/*.org" $ do
         route cleanRoute
         compile $ do
-            let context = postCtxWithTags tags
+            let context = orgContext <> postCtxWithTags tags <> defaultContext
             pandocCompiler
                 >>= saveSnapshot "content"
                 >>= loadAndApplyTemplate "templates/post.html" context
@@ -93,39 +96,69 @@ main = hakyllWith config $ do
     match "templates/*" $ compile templateBodyCompiler
 
 --------------------------------------------------------------------------------
+orgTagRulesProvider :: Identifier -> Rules [String]
+orgTagRulesProvider id' = preprocess $ do
+    content <- TIO.readFile (toFilePath id')
+    let (Pandoc (Meta metaMap) _) = either (error . show) id . runPure $ readOrg def content
+    case M.lookup "tags" metaMap of
+        Just metaVal -> return $ extractTags metaVal
+        Nothing      -> return []
 
--- Have a look at !700 #780.
-orgMetadataProvider :: Identifier -> Compiler Metadata
-orgMetadataProvider id' = do
-    body <- getResourceBody
-    let (Meta metaMap) = itemBody . runPure' $ readOrg def (T.pack $ itemBody body)
-    return $ M.fromList $ map extractMeta (M.toList metaMap)
+extractTags :: MetaValue -> [String]
+extractTags (MetaString str)      = parseTags (T.unpack str)
+extractTags (MetaInlines inlines) =
+    let
+      md  = writeMarkdown def (Pandoc mempty [Plain inlines])
+      raw = either (const "") T.unpack (runPure md)
+    in parseTags raw
+extractTags _ = []
+
+parseTags :: String -> [String]
+parseTags = words . map (\c -> if c == ',' then ' ' else c)
+
+orgContext :: Context String
+orgContext = Context $ \key _ item -> do
+    let bodyStr = itemBody item
+        (Pandoc (Meta metaMap) _) = either (error . show) id . runPure $ readOrg def (T.pack bodyStr)
+    case M.lookup (T.pack key) metaMap of
+        Just val -> return $ StringField (stringifyMeta val)
+        Nothing  -> fail $ "Key '" ++ key ++ "' not found in Org metadata."
   where
-    runPure' = either (error . show) id
-    extractMeta (k, v) = (T.unpack k, stringifyMeta v)
+    stringifyMeta :: MetaValue -> String
+    stringifyMeta (MetaString str)      = T.unpack str
+    stringifyMeta (MetaInlines inlines) =
+        either (const "") T.unpack . runPure $ writeMarkdown def (Pandoc mempty [Plain inlines])
+    stringifyMeta (MetaBlocks blocks)   =
+        either (const "") T.unpack . runPure $ writeMarkdown def (Pandoc mempty blocks)
+    stringifyMeta _ = ""
 
-    stringifyMeta (MetaInlines inlines) = T.unpack $ runPure' $ writeMarkdown def (Pandoc mempty [Plain inlines])
-    stringifyMeta (MetaBlocks blocks)   = T.unpack $ runPure' $ writeMarkdown def (Pandoc mempty blocks)
-    stringifyMeta (MetaString str)      = str
-    stringifyMeta _                     = ""
+-- -- Add this function to your site.hs:
+-- orgDateField :: String -> String -> Context String
+-- orgDateField key format = field key $ \item -> do
+--     let bodyStr = itemBody item
+--         (Pandoc (Meta metaMap) _) = either (error . show) id . runPure $ readOrg def (T.pack bodyStr)
+--     case M.lookup ("date") metaMap of
+--         Just val -> return $ StringField (stringifyMeta val) -- You should already have stringifyMeta defined
+--         Nothing  -> fail $ "No date found in " ++ show (itemIdentifier item)
 
--- | Generates clean URLs (e.g., posts/my-post.org -> posts/my-post/index.html)
 cleanRoute :: Routes
 cleanRoute = customRoute createIndexRoute
   where
     createIndexRoute ident =
-        takeDirectory p </> takeBaseName p </> "index.html"
-        where p = toFilePath ident
+      let p = toFilePath ident in takeDirectory p </> takeBaseName p </> "index.html"
 
 postCtx :: Context String
 postCtx =
-    dateField "date" "%Y-%m-%d" <>
-    defaultContext
+  orgContext <>
+  -- orgDateField "date" "%Y-%m-%d" <>
+  defaultContext
 
 postCtxWithTags :: Tags -> Context String
 postCtxWithTags tags =
-    tagsField "tags" tags <>
-    postCtx
+  orgContext <>
+  tagsField "tags" tags <>
+  defaultContext
+
 
 feedCtx :: Context String
 feedCtx = postCtx <> bodyField "description"

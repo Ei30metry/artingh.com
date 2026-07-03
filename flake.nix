@@ -22,8 +22,8 @@
           buildInputs = with pkgs; [
             zlib
             cabal-install
-          ]
-        }
+          ];
+        };
       in
         {
           devShells.default = shell;

@@ -8,6 +8,8 @@ executable site
   build-depends:    base == 4.*
                   , containers >= 0.7
                   , hakyll == 4.16.*
+                  , filepath
+                  , mtl
                   , pandoc
                   , text >= 2.1.1
                   , time >= 1.12.2
