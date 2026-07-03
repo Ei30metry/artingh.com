@@ -1,18 +1,11 @@
---------------------------------------------------------------------------------
 {-# LANGUAGE OverloadedStrings #-}
 
-import           Data.Monoid (mappend)
 import           Hakyll
 import           Text.Pandoc
-import           Hakyll.Web.Pandoc
-import           Hakyll.Core.Metadata
-import           Hakyll.Core.Rules
-import           Hakyll.Web.Template.Context
 import           Data.Time.Format
-import           Control.Monad
-import qualified Data.Time.Clock as Clock
-import qualified Data.Text as T
+import           System.FilePath (takeDirectory, takeBaseName, (</>))
 import qualified Data.Map as M
+import qualified Data.Text as T
 
 --------------------------------------------------------------------------------
 
@@ -21,64 +14,47 @@ config = defaultConfiguration { destinationDirectory = "docs" }
 
 main :: IO ()
 main = hakyllWith config $ do
-    match "images/*" $ do
-        route   idRoute
-        compile copyFileCompiler
-
-    match "documents/*" $ do
-        route   idRoute
-        compile copyFileCompiler
-
-    match "fonts/*" $ do
-        route idRoute
-        compile copyFileCompiler
-
-    match "css/*" $ do
-        route   idRoute
-        compile compressCssCompiler
+    match "images/*"     $ route idRoute >> compile copyFileCompiler
+    match "documents/*"  $ route idRoute >> compile copyFileCompiler
+    match "fonts/*"      $ route idRoute >> compile copyFileCompiler
+    match "css/*"        $ route idRoute >> compile compressCssCompiler
 
     match (fromList ["About.org", "Contact.org", "Misc.org", "Works.org"]) $ do
         route   $ setExtension "html"
-        compile $ demotingPandocCompiler
+        compile $ pandocCompiler
             >>= loadAndApplyTemplate "templates/default.html" defaultContext
             >>= relativizeUrls
 
-    match "posts/*" $ do
-        route tempRoute
-        route $ customRoute (\i -> ".." </> "_temp" </> toFilePath i)
-        compile $ orgPandocCompiler >>= fromOrgCompiler >>= relativizeUrls
-
-    tags <- buildTags "_temp/posts/*.org" (fromCapture "tags/*")
+    tags <- buildTagsWith orgMetadataProvider "posts/*.org" (fromCapture "tags/*")
 
     tagsRules tags $ \tag pat -> do
-      let title = "Posts tagged \"" ++ tag ++ "\""
-      route idRoute
-      compile $ do
-        posts <- recentFirst =<< loadAll pat
-        let ctx = constField "title" title <>
-                  listField "posts" (postCtxWithTags tags) (return posts) <>
-                  defaultContext
+        let title = "Posts tagged \"" ++ tag ++ "\""
+        route idRoute
+        compile $ do
+            posts <- recentFirst =<< loadAll pat
+            let ctx = constField "title" title <>
+                      listField "posts" (postCtxWithTags tags) (return posts) <>
+                      defaultContext
 
-        makeItem ""
-            >>= loadAndApplyTemplate "templates/tag.html" ctx
-            >>= loadAndApplyTemplate "templates/default.html" ctx
-            >>= relativizeUrls
-    match blogPattern $ do
-      route cleanRouteFromTemp
-      compile $ do
-          let
-              context =  blogContext tags
-                      <> defaultContext
-          demotingPandocCompiler
-              >>= applyTemplets [Blog] context
-              >>= saveSnapshot "contents"
-              >>= applyTemplets [Layout] context
-              >>= relativizeUrls
+            makeItem ""
+                >>= loadAndApplyTemplate "templates/tag.html" ctx
+                >>= loadAndApplyTemplate "templates/default.html" ctx
+                >>= relativizeUrls
+
+    match "posts/*.org" $ do
+        route cleanRoute
+        compile $ do
+            let context = postCtxWithTags tags
+            pandocCompiler
+                >>= saveSnapshot "content"
+                >>= loadAndApplyTemplate "templates/post.html" context
+                >>= loadAndApplyTemplate "templates/default.html" context
+                >>= relativizeUrls
 
     create ["archive.html"] $ do
         route idRoute
         compile $ do
-            posts <- recentFirst =<< loadAll "posts/*"
+            posts <- recentFirst =<< loadAll "posts/*.org"
             let archiveCtx =
                     listField "posts" postCtx (return posts) <>
                     constField "title" "Posts"               <>
@@ -89,14 +65,22 @@ main = hakyllWith config $ do
                 >>= loadAndApplyTemplate "templates/default.html" archiveCtx
                 >>= relativizeUrls
 
-    createFeed "feed.xml" renderRss
+    create ["feed.xml"] $ do
+        route idRoute
+        compile $ do
+            posts <- fmap (take 10) . recentFirst =<< loadAllSnapshots "posts/*.org" "content"
+            renderRss feedConfiguration feedCtx posts
 
-    createFeed "atom.xml" renderAtom
+    create ["atom.xml"] $ do
+        route idRoute
+        compile $ do
+            posts <- fmap (take 10) . recentFirst =<< loadAllSnapshots "posts/*.org" "content"
+            renderAtom feedConfiguration feedCtx posts
 
     match "index.html" $ do
         route idRoute
         compile $ do
-            posts <- recentFirst =<< loadAll "posts/*"
+            posts <- recentFirst =<< loadAll "posts/*.org"
             let indexCtx =
                     listField "posts" postCtx (return posts) <>
                     defaultContext
@@ -110,21 +94,22 @@ main = hakyllWith config $ do
 
 --------------------------------------------------------------------------------
 
-tempRoute :: Routes
-tempRoute = customRoute tempRoute'
+-- Have a look at !700 #780.
+orgMetadataProvider :: Identifier -> Compiler Metadata
+orgMetadataProvider id' = do
+    body <- getResourceBody
+    let (Meta metaMap) = itemBody . runPure' $ readOrg def (T.pack $ itemBody body)
+    return $ M.fromList $ map extractMeta (M.toList metaMap)
   where
-    tempRoute i = ".." </> "_temp" </> takeDirectory p </> takeFileName p
-        where p = toFilePath i
+    runPure' = either (error . show) id
+    extractMeta (k, v) = (T.unpack k, stringifyMeta v)
 
-cleanRouteFromTemp :: Routes
-cleanRouteFromTemp = customRoute createIndexRoute
-  where
-    createIndexRoute ident =
-        (joinPath . tail . tail . splitDirectories . takeDirectory) p
-            </> (toUrlString . takeBaseName) p
-            </> "index.html"
-        where p = toFilePath ident
+    stringifyMeta (MetaInlines inlines) = T.unpack $ runPure' $ writeMarkdown def (Pandoc mempty [Plain inlines])
+    stringifyMeta (MetaBlocks blocks)   = T.unpack $ runPure' $ writeMarkdown def (Pandoc mempty blocks)
+    stringifyMeta (MetaString str)      = str
+    stringifyMeta _                     = ""
 
+-- | Generates clean URLs (e.g., posts/my-post.org -> posts/my-post/index.html)
 cleanRoute :: Routes
 cleanRoute = customRoute createIndexRoute
   where
@@ -132,57 +117,24 @@ cleanRoute = customRoute createIndexRoute
         takeDirectory p </> takeBaseName p </> "index.html"
         where p = toFilePath ident
 
-demotingPandocCompiler :: Compiler (Item String)
-demotingPandocCompiler = fmap (fmap demoteHeaders) pandocCompiler
-
 postCtx :: Context String
-postCtx
-  = metadataField                <>
-    titleField "title"           <>
+postCtx =
+    dateField "date" "%Y-%m-%d" <>
+    defaultContext
+
+postCtxWithTags :: Tags -> Context String
+postCtxWithTags tags =
+    tagsField "tags" tags <>
+    postCtx
 
 feedCtx :: Context String
 feedCtx = postCtx <> bodyField "description"
 
-postCtxWithTags :: Tags -> Context String
-postCtxWithTags tags
-  = postCtx <> tagsField "tags" tags
-
 feedConfiguration :: FeedConfiguration
-feedConfiguration
-  = FeedConfiguration
-    { feedTitle       = "Ei30metry's blog" -- TODO: Could use a better name
+feedConfiguration = FeedConfiguration
+    { feedTitle       = "Ei30metry's blog"
     , feedDescription = "Haskell, PLT, and random rants"
     , feedAuthorName  = "Artin Ghasivand"
     , feedAuthorEmail = "ghasivand.artin@gmail.com"
     , feedRoot        = "https://artingh.com"
     }
-
-type RenderingFunction =  FeedConfiguration
-                       -> Context String
-                       -> [Item String]
-                       -> Compiler (Item String)
-
-createFeed :: Identifier -> RenderingFunction -> Rules ()
-createFeed name renderingFunction = create [name] $ do
-  route idRoute
-  compile $ do
-    posts <- fmap (take 10) . recentFirst =<<
-      loadAllSnapshots "posts/*" "content"
-    renderingFunction feedConfiguration feedCtx posts
-
-
-fromOrgCompiler :: Item String -> Compiler (Item String)
-fromOrgCompiler = pure . fmap (\s -> (metadatasToStr . orgMetadatas) s ++ s)
-
-orgMetadatas :: String -> [String]
-orgMetadatas = map (format . lower . clean) . takeWhile (/= "") . lines
-  where
-    clean = concat . splitOn ">" . concat . splitOn "#+" . concat . splitOn "<"
-    lower s = (map toLower . takeWhile (/= ':')) s ++ dropWhile (/= ':') s
-
-    -- | Custom format every metadata.
-    format xs@('d' : 'a' : 't' : 'e' : _) = take 16 xs  -- drop weekday str. 2018-05-03 Thu -> 2018-05-03
-    format a                              = a
-
-metadatasToStr :: [String] -> String
-metadatasToStr = ("----------\n" ++) . (++ "----------\n") . unlines
