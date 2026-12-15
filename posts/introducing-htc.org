@@ -8,7 +8,7 @@ The [[https://www.haskell.org/ghc/][Glasgow Haskell compiler]] (GHC) has become 
 
 There's also another important factor: GHC's current typechecker is the result of stacking many academic papers, and it's not so easy to see how the added type-system features interact with each other. There is no unified formalization for these rules. It's important to know that we are only talking about the surface language of Haskell and not Core (System-FC), the intermediate language that everything is desugared into.
 
-Enter The Haskell Compiler ([[https://gitlab.haskell.org/Ei30metry/haskell/-/tree/wip/pat-con-check-givens?ref_type=heads][HTC]]). HTC is a new Haskell typechecker, based on a formalism that supports the following extensions:
+Enter The Haskell Compiler ([[https://gitlab.haskell.org/Ei30metry/haskell/-/tree/wip/pat-con-check-givens?ref_type=heads][HTC]]). HTC is a new Haskell typechecker, based on a formalism (developed by me, Simon Peyton Jones, and Richard Eisenberg) that supports the following extensions:
 - ImpredicativeTypes
 - RequiredTypeArguments
 - ShallowSubsumption
