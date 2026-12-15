@@ -1,0 +1,50 @@
+---
+title: Works
+---
+
+* Draft papers
+- Typing of GHC Haskell, part I (Early Draft). Artin Ghasivand, Simon Peyton Jones, and Richard A. Eisenberg
+  - [[https://gitlab.haskell.org/Ei30metry/haskell/-/jobs/artifacts/master/raw/haskell.pdf?job=build-pdf][pdf]]
+  - [[https://gitlab.haskell.org/Ei30metry/haskell/][implementation]]
+
+* Projects
+- [[https://gitlab.haskell.org/Ei30metry/haskell/][HTC]] (WIP): The Haskell Typechecker. A Haskell typechecker built on top of the formalism described in the /Typing of GHC Haskell, part I/ paper.
+
+  Some of the key features of this new typechecker:
+  - One-to-One correspondance between the inference rules and their implementation in the typechecker
+
+  - Focused around readability rather than performance
+
+  - Much smaller than GHC's typechecker
+
+- [[https://github.com/Ei30metry/blueprint][Blueprint]] (WIP): Pretty-print outgoing call-hierarchies of Haskell functions
+
+  The project uses the Glasgow Haskell Comiler as a [[https://hackage.haskell.org/package/ghc][library]] to query the internal
+  abstract syntax tree representation of Haskell functions and pretty-print it to the user.
+  Although the project isn't finished yet, it helped me get familiar with GHC's internals, got accepted as one of Zurihac 2023's [[https://zfoh.ch/zurihac2023/projects/][projects]],
+  and had a key role in helping me attend [[https://haskell.foundation/events/2023-ghc-development-workshop.html][GHC 2023 Contributors' workshop]].
+- [[https://github.com/Ei30metry/Hygeia][Hygeia]] (WIP): A CLI program to keep track of your moods
+
+  The project was initially started with the sole purpose of writing an actual
+  program in Haskell that parsed a text file containing a special
+  format with feeling entries, do some summarization, and report the
+  pretty-printed output to the user.
+
+  Key educational points of the project: A text parser written using
+  [[https://hackage.haskell.org/package/parsec][parsec]], a command line argument parser using [[https://hackage.haskell.org/package/optparse-applicative][optpars-applicative]], a
+  pretty-printer using [[https://hackage.haskell.org/package/prettyprinter][prettyprinter]], and managed effects using the
+  [[https://hackage.haskell.org/package/mtl][monad transformers]] library.  The older versions also used the
+  [[https://hackage.haskell.org/package/singletons][singletons]] library, which was later removed to simplify the
+  codebase.
+
+* Talks
+- A good programming language is a /Functional/ one. Presented at the University of Tehran, November 24, 2024, Tehran, Iran.
+  - [[https://github.com/Ei30metry/fp-haskell-talk-UT/blob/main/slides.pdf][slides]]
+  - [[https://www.youtube.com/watch?v=DbJGux_-aP0][video]]
+
+* Volunteering
+- Quality inspector of [[https://haskell.foundation/][Haskell Foundation]]'s, [[https://haskell.foundation/podcast/][Haskell Interlude]] podcast:
+
+  I Work with the editor and the hosts of the podcast to make sure the
+  episodes don't contain quality problems like noises or repetitive
+  dialogues.

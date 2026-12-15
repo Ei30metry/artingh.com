@@ -1,0 +1,10 @@
+#+AUTHOR: Artin Ghasivand
+#+TITLE: Scope and shadowing in Haskell
+#+DATE: <2025-09-29 Mon>
+#+FILETAGS: :haskell:
+
+* Differences between lambdas and equations
+\x \x -> x and \x x -> x are not actually the same thing
+
+* Signatures
+forall x x. could be allowed. the second x is simply shadowing the first one.

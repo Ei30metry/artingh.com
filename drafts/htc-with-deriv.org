@@ -1,0 +1,257 @@
+---
+author: Artin Ghasivand
+title: The mechanism behind HTC's proof-tree generation
+date: 2026-05-03
+tags: HTC, Haskell
+---
+
+* Overall idea
+In the previous post, we talked about how the type-inference algorithm implemented in the HTC typechecker directly implements the inference rules of the corresponding paper. Now, we want to take advantage of this fact and generate a proof derivation tree that corresponds to the program we are typechecking. But how can we do this nicely? We can do this by building the tree of our typechecking functions' execution order. In fact, the mechanism described here could be utilizied to build the execution graph of any function, or program.
+* Assumptions
+- ~Tc~ is semantically equivalent to ~ReaderT Env~
+- ~TcRef~ is semantically equivalent to ~IORef~
+- ~updEnv~ is semantically equivalent to ~Reader~'s ~local~
+- Any function prefixed with ~tc~ has a corresponding judgement in the specification
+* Our plan
+Each time an inference-rule fires, it should get a dedicated node in our tree. Each node should have:
+- The inference rule's name
+- The data it acted on
+- A unique number, which would also denote /when/ it was fired
+- The node's children
+
+But how can we do such a thing?
+
+Let's have a look at our ~tcHeadExpr~ function, which directly implements the judgement that types the head of an n-ary application. so if we have ~id 3~, ~tcExpr~ will return the type of ~id~.  Keep in mind that we don't really care about the definitions in this post, and we could have easily replaced the RHS of each equation with an elipsis to show this:
+
+#+begin_src haskell
+  {- *********************************************************************
+  ,*                                                                      *
+  ,*                    Gamma |-head_expr head : sigma                    *
+  ,*                                                                      *
+  ,********************************************************************* -}
+
+  tcHeadExpr :: Gamma -> Head -> Tc Sigma
+  tcHeadExpr gamma h@(HVar var)
+    = case lookupGamma gamma (GTVar var) of
+
+        -- | Rule: HeadExpr-Var
+        Right sigma -> pure sigma
+
+        -- | Rule: HeadExpr-NamedHole
+        Left err | isNamedWC var -> do
+                     let lvl = gammaTcLevel gamma
+                     tau <- tauToSigma . uniVarT <$> newUniVarOfKindType lvl
+                     pure tau
+
+                 | otherwise -> throwError err
+
+  -- | Rule: HeadExpr-Ann
+  tcHeadExpr gamma h@(HAnn expr typ) = do
+    sigma <- tcTyp gamma typ (Check typeSigma)
+    tcArg gamma expr sigma
+    pure sigma
+
+  tcHeadExpr gamma h@(HConLike kp) = do
+    res <- lookupGammaTc gamma (GKP kp)
+    case res of
+
+      -- | Rule: HeadExpr-DataCon
+      DataConRes dct -> pure (fromDataConType dct)
+
+      -- | Rule: HeadExpr-PatSyn
+      PatSynRes _ pst -> pure (fromPatSynType pst)
+
+  -- | Rule: HeadExpr-Infer
+  tcHeadExpr gamma h@(HTerm expr) = do
+    rho <- tcInferRho_ (gammaTcLevel gamma) (tcExpr gamma expr)
+    pure (rhoToSigma rho)
+
+  tcHeadExpr _ HWildCard
+    = pprPanic "tcHeadExpr" (pretty "Holes are not supported yet!")
+#+end_src
+
+Something to keep in mind is that ~tcHeadExpr~ forms a mutual recursion with ~tcExpr~, So as expected, our solution should handle recursion -- including mutual recursion. Afterall, these recursions are the basis of our proof-tree derivations! Okay, now that we have that out of the way, we can get back to the problem.
+
+* TODO Defining the API
+We need a function that takes three arguments:
+1. Name of the inference rule of this particular node
+2. A function that captures the data the rule operates on
+3. The actual expression that does the typechecking.
+
+Let's call the function ~withDeriv~.
+
+Let's look a call-site of our new ~withDeriv~ function:
+#+begin_src haskell
+  -- | Rule: HeadExpr-Ann
+  tcHeadExpr gamma h@(HAnn expr typ)
+    = withDeriv "HeadExpr-Ann"
+                (\sigma -> [("G",  pretty gamma)
+                           ,("h",  pretty h)
+                           ,("sg", pretty sigma)]) $ do
+    sigma <- tcTyp gamma typ (Check typeSigma)
+    tcArg gamma expr sigma
+    pure sigma
+#+end_src
+But what should the function actually do, and what's its type?
+The first argument is straight forward; it's a ~String~. The third one is straight forward too. In this case, it's the return type of our ~tcExpr~ function. In this case, ~Tc Sigma~. Now let's think about what the second argument is supposed to do. It's supposed to: Bind the return value of the expression we gave it as the third argument, and return put it in an association list where the ~fst~ of each element is a special name dedicated to that specific argument, and the ~snd~ is the value of that argument, pretty-printed. This is of course, what I decided to do with the data, and you could go with your heart's wish.
+
+Let's look at the final type:
+#+begin_src haskell
+  withDeriv :: Pretty a => String -> (a -> [(String, Doc Text)]) -> Tc a -> Tc a
+#+end_src
+Very simple!
+
+All you need to do, is to wrap the RHS of every typechecking-related function with our new ~withDeriv~ function. Here are some examples:
+#+begin_src haskell
+  tcHeadExpr :: Gamma -> Head -> Tc Sigma
+  tcHeadExpr gamma h@(HConLike kp) = do
+    res <- lookupGammaTc gamma (GKP kp)
+    case res of
+
+      -- | Rule: HeadExpr-DataCon
+      DataConRes dct -> withDeriv "HeadExpr-DataCon"
+                                  (\sigma -> [("G",  pretty gamma)
+                                             ,("h",  pretty h)
+                                             ,("sg", pretty sigma)]) $
+        pure (fromDataConType dct)
+
+      -- | Rule: HeadExpr-PatSyn
+      PatSynRes _ pst -> withDeriv "HeadExpr-PatSyn"
+                                   (\sigma -> [("G",  pretty gamma)
+                                              ,("h",  pretty h)
+                                              ,("sg", pretty sigma)]) $
+        pure (fromPatSynType pst)
+
+  -----------------------------------
+  -----------------------------------
+
+  tcPat :: Gamma -> SigmaEnv -> Pat -> ExpType TcSigma -> Tc Delta
+
+  -- | Rule: Pat-WildCardCheck
+  tcPat gamma sigs pat@TWildCardT expType@(Check _)
+    = withDeriv "Pat-WildCardCheck"
+                (\delta -> [("G",  pretty gamma)
+                           ,("S",  pretty sigs)
+                           ,("p",  pretty pat)
+                           ,(":b", pretty expType)
+                           ,("D",  pretty delta)]) $
+    pure (emptyDeltaAt (gammaTcLevel gamma))
+
+  ------------------------------------
+  ------------------------------------
+
+  tcI :: Gamma -> Sigma -> [Arg] -> Tc (MuSubst Sigma, [Q], [(Expr, Phi)], Rho)
+  tcI gamma sg@(QuantifiedS psi sigma) args
+
+    -- | Rule: I-SkipSpecified
+    | InvisArg TWildCardT : as <- args
+    , SpecifiedP (quantifiee, quantifieeKind) <- psi
+    = withDeriv "I-SkipSpecified"
+                (\(theta, qs, ePairs, rho_r) -> [("G",      pretty gamma)
+                                                ,("sg",     pretty sg)
+                                                ,("args",   pretty args)
+                                                ,("btheta", pretty theta)
+                                                ,("Qs",     pretty qs)
+                                                ,("ephs",   pretty ePairs)
+                                                ,("rhor",   pretty rho_r)]) $ do
+        mu <- newMuVar quantifieeKind
+        tcI gamma (appTvSubstTau (mkTvSubst [(quantifiee, muTyVarT mu)]) sigma) as
+#+end_src
+
+* Defining ~withDeriv~
+** Required data types
+First we need to decide what a node is. As stated, every node should have a unique number, the rule it corresponds to, the data it's carrying, and its children. This is just a good-old record:
+#+begin_src haskell
+newtype DerivId = MkDerivId { unDerivId :: Int }
+  deriving (Eq, Ord, Show, Num)
+
+data DerivNode =
+  MkDerivNode
+    { derivNodeId       :: DerivId
+    , derivNodeRule     :: String
+    , derivNodeData     :: [(String, Doc Text)]
+    , derivNodeChildren :: [DerivId]
+    } deriving Show
+#+end_src
+For performance purposes, we are going to represent our proof-tree as a DAG implemented using Haskell's ~IntMap~.
+#+begin_src haskell
+newtype ProofTree =
+  MkProofTree
+    { derivGraphNodes  :: IntMap DerivNode
+    }
+#+end_src
+** The environment
+One of our assumptions was that we always have an ~Env~ datatype available to us, so it makes sense to add our ~ProofTreeData~ dattype to it. Let's do that.
+#+begin_src haskell
+data Env =
+  MkEnv
+    { envLastUnique    :: TcRef Unique
+    , envWantedCts     :: TcRef WantedCts
+    , envLangExts      :: [LangExt]
+    , envProofTreeData :: ProofTreeData -- NEW FIELD
+    }
+#+end_src
+The ~envProofTreeData~ field is the only one we care about.
+** Inspiration
+** The datatypes
+** Putting it all together
+#+begin_src haskell
+  insertDerivNode :: DerivNode -> ProofTree -> ProofTree
+  insertDerivNode node (MkProofTree i_map)
+    = MkProofTree (I.insert (unDerivId . derivNodeId $ node) node i_map)
+
+  emitDeriv :: DerivNode -> Tc ()
+  emitDeriv node = do
+    pt_ref <- proofTreeDataProofTree <$> getProofTreeData
+    modifyTcRef pft_ref (insertDerivNode node)
+
+  withDeriv :: Pretty a
+            => String
+            -> (a -> [(String, Doc Text)])
+            -> Tc a
+            -> Tc a
+  withDeriv ruleName pprFunction thing_inside = do
+    proofTreeData <- getProofTreeData
+    derivId <- newDerivChildId proofTreeData
+    children_ref <- newTcRef []
+    res <- updEnv (\env ->
+                     env { envProofTreeData =
+                           Just (proofTreeData { proofTreeDataDerivChildren = children_ref }) }) $
+                       thing_inside
+    children <- readTcRef children_ref
+    let nodeData  = pprFunction res
+        derivNode = MkDerivNode { derivNodeId       = derivId
+                                , derivNodeRule     = ruleName
+                                , derivNodeData     = nodeData
+                                , derivNodeChildren = children }
+    emitDeriv derivNode
+    pure res
+
+  getProofTreeData :: Tc ProofTreeData
+  getProofTreeData = envProofTreeData <$> getEnv
+
+  nextDerivId :: TcRef DerivId -> Tc DerivId
+  nextDerivId ref = do
+    i <- readTcRef ref
+    modifyTcRef ref (+ 1)
+    pure i
+
+  newDerivChildId :: ProofTreeData -> Tc DerivId
+  newDerivChildId (MkProofTreeData {
+                        proofTreeDataLastDerivId   = lastId_ref
+                      , proofTreeDataDerivChildren = parent_ref
+                      }) = do
+    derivId <- nextDerivId lastId_ref
+    modifyTcRef parent_ref (derivId :)
+    return derivId
+#+end_src
+* TODO Can we improve our solution?
+Of course! For the sake of simplicity, we put the data we needed in our ~Tc~ monad, but we could very well extract the operations we need into a new monad-transformer -- or if you are feeling fancy, an effect -- that handles these operations, and by doing so simplifies our Typechecking monad.
+
+* TODO Further usecases
+Interestingly enough, using this we can get a list of the exact unification variables that were introduced by each node, which would lend us a hand when looking at those ginormous trace files.
+
+* TODO Zonking the proof tree
+
+* TODO But, ACTUALLYYYYY, real typecheckers are not so fine-grained and aren't direct implementations of clean specs!
+First of all, that's a shame! Second of all, the problem of generating something equivalent to the ~ruleName~ field of our ~ProofNode~ datatype is left as an exercise for the reader.

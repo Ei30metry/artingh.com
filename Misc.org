@@ -1,0 +1,60 @@
+---
+title: Misc
+---
+
+- Ei30metry is pronounced "asymmetry".
+- You can find my Emacs config [[https://github.com/Ei30metry/Eimux][here]].
+- I use [[https://github.com/nix-darwin/nix-darwin?tab=readme-ov-file#readme][nix-darwin]].
+
+* Favorite books
+- The Dune series by Frank Herbert
+- The Left Hand of Darkness by Ursula K. Le Guin
+- Type Theory and Formal Proof: and introduction by Rob Nederpelt and Herman Geuvers
+- Philosophical Investigations by Ludwig Wittgenstein
+- In praise of Idleness by Bertrand Russell
+- Lectures on the Philosophy of Mathematics
+- Programming Language Foundatins in Agda by Philip Wadler, Wen Kokke, and Jeremy G. Siek
+- The Origin of Species by Charles Darwin
+- Plain Style: A Guide to Written English by Chrsitopher Lasch
+
+* Favorite movies and tv series
+I don't watch a lot of movies or serires but here are some of my favorite ones:
+- Gennedy Tartakovsky's Primal
+- Whatever has to do with Batman.
+- WALL-E
+- Life is beautiful
+- The Pianist
+- Samurai Jack
+- The Big Bang Theory
+- Dune
+- Dune: Part Two
+- Good Will Hunting ... just joking.
+- Hachi: A Dog's Tale
+
+* Some of my favorite songs
+- Numb - Men I Trust
+- Man of War - Radiohead
+- BELEZA PULA - Masayoshi Takanaka
+- Roads - Protishead
+- Weeping Willow - Mild High Club
+- Blackfield - Blacfield
+- Once - Blackfield
+- Salt Water - Blackfield
+- Vision of Self - Rival Consoles
+- Fragile Dreams - Anathema
+- Falling away with you - Muse
+- Pyramid Song - Radiohead
+- IVE OFFICIALLY LOST ViSiON!!!! - Lil Yachty
+- Crack Baby - Mitski
+- Threshed - Aleksandir
+- Sabah Wu Masaa
+- Sleeping Beauty Syndrome - April Rain
+- Suspirium - Thom Yorke
+- This Love - Maroon 5
+
+* Favorite talks and youtube videos
+- [[https://youtu.be/IOiZatlZtGU?si=X2m1Oe5MUlstSRUr][Propositions as Types]] by Philip Wadler
+- [[https://youtu.be/OyfBQmvr2Hc?si=eT0XiIZRpNksem2P][The Most Beautiful Program Ever Written]] by William Byrd
+- [[https://youtu.be/i0UTeQfnzfM?si=Lf5tUytumJDqCxRN][Beauty is suffering - The Mathematician​]]: Andrew Wiles's story
+- [[https://youtu.be/5vqB0GELyfg?si=zAHlCspmQ7VH1aFE][@rae: Thought on Haskell]] series by Richard Eisenberg
+- [[https://youtu.be/qTncc2lI6OI?si=R7aARF907T6NU4tf][Emacs mindset and Unix Philosophy]] by Protesilaos Stavrou

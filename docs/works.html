@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta http-equiv="x-ua-compatible" content="ie=edge">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+
+    <title>Artin - Works</title>
+
+    <link rel="stylesheet" href="./css/default.css" />
+    <script src="https://polyfill.io/v3/polyfill.min.js?features=es6"></script>
+
+    <link rel="alternate" type="application/atom+xml" title="Atom Feed" href="./atom.xml" />
+    <link rel="alternate" type="application/rss+xml" title="RSS Feed" href="./feed.xml" />
+
+    <script>
+      window.MathJax = {
+        tex: {
+          inlineMath: [['\\(', '\\)']],
+          displayMath: [['\\[', '\\]']],
+          processEscapes: true
+        }
+      };
+    </script>
+
+    <script id="MathJax-script" async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js">
+    </script>
+  </head>
+
+  <body>
+    <header>
+      <div class="header-contents">
+        <div class="logo">
+          <a href="./">Artin Ghasivand</a>
+        </div>
+
+        <nav>
+          <a href="./">Home</a>
+          <a href="./works.html">Works</a>
+          <a href="./misc.html">Misc</a>
+          <a href="./archive.html">Archive</a>
+          <a href="./about.html">About</a>
+          <a href="./contact.html">Contact</a>
+        </nav>
+      </div>
+    </header>
+
+    <main role="main">
+      <h1>Works</h1>
+      <h2 id="draft-papers">Draft papers</h2>
+<ul>
+<li>Typing of GHC Haskell, part I (Early Draft). Artin Ghasivand, Simon Peyton Jones, and Richard A. Eisenberg
+<ul>
+<li><a href="https://gitlab.haskell.org/Ei30metry/haskell/-/jobs/artifacts/master/raw/haskell.pdf?job=build-pdf">pdf</a></li>
+<li><a href="https://gitlab.haskell.org/Ei30metry/haskell/">implementation</a></li>
+</ul></li>
+</ul>
+<h2 id="projects">Projects</h2>
+<ul>
+<li><p><a href="https://gitlab.haskell.org/Ei30metry/haskell/">HTC</a> (WIP): The Haskell Typechecker. A Haskell typechecker built on top of the formalism described in the <em>Typing of GHC Haskell, part I</em> paper.</p>
+<p>Some of the key features of this new typechecker:</p>
+<ul>
+<li><p>One-to-One correspondance between the inference rules and their implementation in the typechecker</p></li>
+<li><p>Focused around readability rather than performance</p></li>
+<li><p>Much smaller than GHC’s typechecker</p></li>
+</ul></li>
+<li><p><a href="https://github.com/Ei30metry/blueprint">Blueprint</a> (WIP): Pretty-print outgoing call-hierarchies of Haskell functions</p>
+<p>The project uses the Glasgow Haskell Comiler as a <a href="https://hackage.haskell.org/package/ghc">library</a> to query the internal
+abstract syntax tree representation of Haskell functions and pretty-print it to the user.
+Although the project isn’t finished yet, it helped me get familiar with GHC’s internals, got accepted as one of Zurihac 2023’s <a href="https://zfoh.ch/zurihac2023/projects/">projects</a>,
+and had a key role in helping me attend <a href="https://haskell.foundation/events/2023-ghc-development-workshop.html">GHC 2023 Contributors’ workshop</a>.</p></li>
+<li><p><a href="https://github.com/Ei30metry/Hygeia">Hygeia</a> (WIP): A CLI program to keep track of your moods</p>
+<p>The project was initially started with the sole purpose of writing an actual
+program in Haskell that parsed a text file containing a special
+format with feeling entries, do some summarization, and report the
+pretty-printed output to the user.</p>
+<p>Key educational points of the project: A text parser written using
+<a href="https://hackage.haskell.org/package/parsec">parsec</a>, a command line argument parser using <a href="https://hackage.haskell.org/package/optparse-applicative">optpars-applicative</a>, a
+pretty-printer using <a href="https://hackage.haskell.org/package/prettyprinter">prettyprinter</a>, and managed effects using the
+<a href="https://hackage.haskell.org/package/mtl">monad transformers</a> library. The older versions also used the
+<a href="https://hackage.haskell.org/package/singletons">singletons</a> library, which was later removed to simplify the
+codebase.</p></li>
+</ul>
+<h2 id="talks">Talks</h2>
+<ul>
+<li>A good programming language is a <em>Functional</em> one. Presented at the University of Tehran, November 24, 2024, Tehran, Iran.
+<ul>
+<li><a href="https://github.com/Ei30metry/fp-haskell-talk-UT/blob/main/slides.pdf">slides</a></li>
+<li><a href="https://www.youtube.com/watch?v=DbJGux_-aP0">video</a></li>
+</ul></li>
+</ul>
+<h2 id="volunteering">Volunteering</h2>
+<ul>
+<li><p>Quality inspector of <a href="https://haskell.foundation/">Haskell Foundation</a>’s, <a href="https://haskell.foundation/podcast/">Haskell Interlude</a> podcast:</p>
+<p>I Work with the editor and the hosts of the podcast to make sure the
+episodes don’t contain quality problems like noises or repetitive
+dialogues.</p></li>
+</ul>
+    </main>
+
+    <footer>
+      <p>
+        <a href="./atom.xml">Atom</a>,
+        <a href="./feed.xml">RSS</a>
+      </p>
+      Site proudly generated by
+      <a href="http://jaspervdj.be/hakyll">Hakyll</a>
+    </footer>
+  </body>
+</html>

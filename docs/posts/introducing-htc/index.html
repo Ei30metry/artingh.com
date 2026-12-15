@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta http-equiv="x-ua-compatible" content="ie=edge">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+
+    <title>Artin - Introducing HTC, The Haskell Typechecker</title>
+
+    <link rel="stylesheet" href="../../css/default.css" />
+    <script src="https://polyfill.io/v3/polyfill.min.js?features=es6"></script>
+
+    <link rel="alternate" type="application/atom+xml" title="Atom Feed" href="../../atom.xml" />
+    <link rel="alternate" type="application/rss+xml" title="RSS Feed" href="../../feed.xml" />
+
+    <script>
+      window.MathJax = {
+        tex: {
+          inlineMath: [['\\(', '\\)']],
+          displayMath: [['\\[', '\\]']],
+          processEscapes: true
+        }
+      };
+    </script>
+
+    <script id="MathJax-script" async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js">
+    </script>
+  </head>
+
+  <body>
+    <header>
+      <div class="header-contents">
+        <div class="logo">
+          <a href="../../">Artin Ghasivand</a>
+        </div>
+
+        <nav>
+          <a href="../../">Home</a>
+          <a href="../../works.html">Works</a>
+          <a href="../../misc.html">Misc</a>
+          <a href="../../archive.html">Archive</a>
+          <a href="../../about.html">About</a>
+          <a href="../../contact.html">Contact</a>
+        </nav>
+      </div>
+    </header>
+
+    <main role="main">
+      <h1>Introducing HTC, The Haskell Typechecker</h1>
+      <article>
+  <section class="header">
+    <div class="info">
+        Posted on 2025-09-27
+        
+    </div>
+    <div class="info">
+      
+      Tags: <a title="All pages tagged 'HTC'." href="../../tags/HTC.html" rel="tag">HTC</a>, <a title="All pages tagged 'Haskell'." href="../../tags/Haskell.html" rel="tag">Haskell</a>
+      
+    </div>
+  </section>
+  <section>
+        <p>The <a href="https://www.haskell.org/ghc/">Glasgow Haskell compiler</a> (GHC) has become the de faco platform for experimenting with type-system features in a large, production-ready programming language. From higher-rank types and impredicativity, to linear types, there have been many changes in the way the typechecker works. GHC’s typechecker is incredibly flexible, supported by high-quality notes, with readability as a priority. Still, some parts are more complicated than they need to be, and often there’s no easy way around complexity. Some of this complexity has to do with Template Haskell, and some comes from the need to make the compiler as fast as possible. Although the optimization techniques are incredibly well-known and used by the majority of the industry-strength compilers in the wild, they can sometimes make the code harder to read. As convenient as Continuation-Passing Style is, it’s not the best when you are trying to find out what function actually deals with typechecking patterns.</p>
+<p>There’s also another important factor: GHC’s current typechecker is the result of stacking many academic papers, and it’s not so easy to see how the added type-system features interact with each other. There is no unified formalization for these rules. It’s important to know that we are only talking about the surface language of Haskell and not Core (System-FC), the intermediate language that everything is desugared into.</p>
+<p>Enter The Haskell Compiler (<a href="https://gitlab.haskell.org/Ei30metry/haskell/-/tree/wip/pat-con-check-givens?ref_type=heads">HTC</a>). HTC is a new Haskell typechecker, based on a formalism that supports the following extensions:</p>
+<ul>
+<li>ImpredicativeTypes</li>
+<li>RequiredTypeArguments</li>
+<li>ShallowSubsumption</li>
+<li>DeepSubsumption</li>
+<li>OrPatterns</li>
+<li>PatternSignatures</li>
+<li>ViewPatterns</li>
+<li>PatternSynonyms</li>
+<li>PatternSignatureBinds</li>
+<li>GADTs</li>
+<li>Existentials</li>
+<li>RankNTypes</li>
+<li>PolyKinds</li>
+<li>LambdaCase</li>
+<li>LambdaCases</li>
+<li>TypeApplication</li>
+<li>ScopedTypeVariables</li>
+<li>Modern Scoped Type variables (<a href="https://github.com/ghc-proposals/ghc-proposals/blob/master/proposals/0448-type-variable-scoping.rst">proposal 448</a>)</li>
+</ul>
+<p>It’s written for readability and a one-to-one correspondence with the formalism paper. Every judgement has a corresponding function and every equation of that function has a one-to-one correspondance with the rule. Aside from a few implementation-specific details, every line corresponds to a premise.</p>
+<p>As an example, let’s have a look at the rule responsible for the typing of applications: Expr-App.
+Here is the inference rule:</p>
+<img src="../../images/expr-app.svg" alt="Expr-App">
+
+<p>And here is its implementation:</p>
+<div class="sourceCode" id="cb1"><pre class="sourceCode haskell"><code class="sourceCode haskell"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="ot">tcExpr ::</span> <span class="dt">Gamma</span> <span class="ot">-&gt;</span> <span class="dt">Expr</span> <span class="ot">-&gt;</span> <span class="dt">ExpType</span> <span class="ot">-&gt;</span> <span class="dt">Tc</span> ()</span>
+<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a><span class="co">-- | Rule: Expr-App</span></span>
+<span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a>tcExpr gamma e<span class="op">@</span>(<span class="dt">TApp</span> head' args) expType</span>
+<span id="cb1-5"><a href="#cb1-5" aria-hidden="true" tabindex="-1"></a>  <span class="ot">=</span> withDeriv <span class="st">&quot;Expr-App&quot;</span> (\_ <span class="ot">-&gt;</span> [(<span class="st">&quot;G&quot;</span>,  pretty gamma)</span>
+<span id="cb1-6"><a href="#cb1-6" aria-hidden="true" tabindex="-1"></a>                                ,(<span class="st">&quot;e&quot;</span>,  pretty e)</span>
+<span id="cb1-7"><a href="#cb1-7" aria-hidden="true" tabindex="-1"></a>                                ,(<span class="st">&quot;:b&quot;</span>, pretty expType)]) <span class="op">$</span> <span class="kw">do</span></span>
+<span id="cb1-8"><a href="#cb1-8" aria-hidden="true" tabindex="-1"></a>  sigma <span class="ot">&lt;-</span> tcHeadExpr gamma head'</span>
+<span id="cb1-9"><a href="#cb1-9" aria-hidden="true" tabindex="-1"></a>  (exprs, phis) <span class="ot">&lt;-</span> tcInstExpr gamma sigma args expType</span>
+<span id="cb1-10"><a href="#cb1-10" aria-hidden="true" tabindex="-1"></a>  <span class="fu">mapM_</span> (<span class="fu">uncurry</span> (tcArg gamma)) <span class="op">$</span> <span class="fu">zip</span> exprs phis</span></code></pre></div>
+<h2 id="you-should-use-htc-for-your-haskell-adventures">You should use HTC for your Haskell adventures!</h2>
+<p>HTC, just like GHC is built for researchers and programmers to play around with their ideas. Here are a few ideas at the top of my mind. I’d definitely like to try some of them out when the formalism is fully fleshed-out.</p>
+<ul>
+<li>Kindchecking of datatypes</li>
+<li>Type classes</li>
+<li>Haskell modules</li>
+<li>ML-style modules</li>
+<li>Implicit modules</li>
+<li>Module support</li>
+<li>runtime (either Strict or Lazy!)</li>
+<li>LLVM backend</li>
+<li>Linear types</li>
+<li>Ownership</li>
+<li>Row types</li>
+<li>Macros</li>
+<li>Actual repl</li>
+<li>New language server</li>
+<li>Dependent types</li>
+</ul>
+<h2 id="htcs-coolest-trick">HTC’s coolest trick</h2>
+<p>Perhaps the coolest thing about HTC is its ability to generate the derivation tree of the programs it typechecks. That’s what the <code>withDeriv</code> function is doing in the <code>Expr-App</code> examples. I’ll defintely write a follow-up post on the derivation trees, but here is the gist of it: Each typechecking equation in HTC is wrapped in <code>withDeriv</code>, which build the program’s derivation tree recursively – even when typechecking fails or an assertion failure happens. There’s also a web app written in <a href="Https://haskell-miso.org/">Miso</a>, which lets you walk through the nodes, and inspect what each instantiation variable was instantiated at that node. Here is a screenshot of what it looks like:</p>
+<img src="../../images/hviz-demo.jpg" alt="Hviz demo">
+
+<p>That’s it for now. Cheers!</p>
+  </section>
+</article>
+
+    </main>
+
+    <footer>
+      <p>
+        <a href="../../atom.xml">Atom</a>,
+        <a href="../../feed.xml">RSS</a>
+      </p>
+      Site proudly generated by
+      <a href="http://jaspervdj.be/hakyll">Hakyll</a>
+    </footer>
+  </body>
+</html>

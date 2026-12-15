@@ -1,0 +1,157 @@
+{-# LANGUAGE LambdaCase #-}
+{-# LANGUAGE OverloadedStrings #-}
+
+import Data.Text (pack, unpack)
+import Hakyll
+import System.FilePath (takeDirectory, takeBaseName, (</>))
+import Text.Pandoc
+import Text.Pandoc.Options
+import Text.Pandoc.Walk
+import Text.Regex
+import Control.Monad.Error.Class
+
+main :: IO ()
+main = hakyllWith config $ do
+  match "images/*"     $ route idRoute >> compile copyFileCompiler
+  match "documents/*"  $ route idRoute >> compile copyFileCompiler
+  match "fonts/*"      $ route idRoute >> compile copyFileCompiler
+  match "css/*"        $ route idRoute >> compile compressCssCompiler
+
+  tags <- buildTags "posts/*.org" (fromCapture "tags/*")
+
+  match (fromList ["about.org", "contact.org", "misc.org", "works.org"]) $ do
+    route   $ setExtension "html"
+    compile $ dPandocCompiler
+      >>= loadAndApplyTemplate "templates/default.html" defaultContext
+      >>= relativizeUrls
+
+  tagsRules tags $ \tag pat -> do
+    let title = "Posts tagged \"" ++ tag ++ "\""
+    route (setExtension "html")
+    compile $ do
+      posts <- recentFirst =<< loadAll pat
+      let ctx = constField "title" title <>
+                listField "posts" (postCtxWithTags tags) (pure posts) <>
+                defaultContext
+      makeItem ""
+        >>= loadAndApplyTemplate "templates/tag.html" ctx
+        >>= loadAndApplyTemplate "templates/default.html" ctx
+        >>= relativizeUrls
+
+  match "posts/*.org" $ do
+    route cleanRoute
+    compile $ do
+      ident <- getUnderlying
+      toc   <- getMetadataField ident "toc"
+      writerSettings <- case toc of
+            Just _  -> either (throwError . (: []) . show) pure myWriterOptionsWithToc
+            Nothing -> pure myWriterOptions
+      dPandocCompilerWith defaultHakyllReaderOptions myWriterOptions
+        >>= saveSnapshot "content"
+        >>= loadAndApplyTemplate "templates/post.html" (postCtxWithTags tags)
+        >>= loadAndApplyTemplate "templates/default.html" (postCtxWithTags tags)
+        >>= relativizeUrls
+
+  create ["archive.html"] $ do
+    route idRoute
+    compile $ do
+      posts <- recentFirst =<< loadAll "posts/*.org"
+      let archiveCtx =
+            listField "posts" postCtx (pure posts) <>
+            field "all_tags" (\_ -> renderTagList tags) <>
+            constField "title" "Posts"            <>
+            defaultContext
+      makeItem ""
+        >>= loadAndApplyTemplate "templates/archive.html" archiveCtx
+        >>= loadAndApplyTemplate "templates/default.html" archiveCtx
+        >>= relativizeUrls
+
+  let feedCtx' = feedCtx tags
+
+  create ["feed.xml"] $ do
+    route idRoute
+    compile $ do
+        posts <- fmap (take 10) . recentFirst =<< loadAllSnapshots "posts/*.org" "content"
+        renderRss feedConfiguration feedCtx' posts
+
+  create ["atom.xml"] $ do
+    route idRoute
+    compile $ do
+        posts <- fmap (take 10) . recentFirst =<< loadAllSnapshots "posts/*.org" "content"
+        renderAtom feedConfiguration feedCtx' posts
+
+  match "index.html" $ do
+    route idRoute
+    compile $ do
+      posts <- recentFirst =<< loadAll "posts/*.org"
+      let indexCtx = listField "posts" postCtx (pure posts) <>
+                     defaultContext
+      getResourceBody
+        >>= applyAsTemplate indexCtx
+        >>= loadAndApplyTemplate "templates/default.html" indexCtx
+        >>= relativizeUrls
+
+  match "templates/*" $ compile templateBodyCompiler
+
+--------------------------------------------------------------------------------
+
+dPandocCompiler :: Compiler (Item String)
+dPandocCompiler = fmap demoteHeaders <$> pandocCompiler
+
+dPandocCompilerWith :: ReaderOptions -> WriterOptions -> Compiler (Item String)
+dPandocCompilerWith ropts wopts = fmap demoteHeaders <$> pandocCompilerWith ropts wopts
+
+convertOrgLinks :: Pandoc -> Pandoc
+convertOrgLinks = walk $ \case
+    Link attr inline (url, title) -> Link attr inline (pack (orgRegex (unpack url)), title)
+    inline                        -> inline
+  where
+    orgRegex :: String -> String
+    orgRegex str = subRegex (mkRegex "^(.*?)\\.org$") str "\\1.html"
+
+postCtx :: Context String
+postCtx =
+    dateField "date" "%Y-%m-%d" <>
+    defaultContext
+
+feedCtx :: Tags -> Context String
+feedCtx tags = postCtxWithTags tags <> bodyField "description"
+
+postCtxWithTags :: Tags -> Context String
+postCtxWithTags tags =
+    tagsField "tags" tags <>
+    postCtx
+
+feedConfiguration :: FeedConfiguration
+feedConfiguration = FeedConfiguration
+    { feedTitle       = "Ei30metry's blog"
+    , feedDescription = "Haskell, PLT, and random rants"
+    , feedAuthorName  = "Artin Ghasivand"
+    , feedAuthorEmail = "ghasivand.artin@gmail.com"
+    , feedRoot        = "https://artingh.com"
+    }
+
+cleanRoute :: Routes
+cleanRoute = customRoute createIndexRoute
+  where
+    createIndexRoute ident =
+      let p = toFilePath ident in takeDirectory p </> takeBaseName p </> "index.html"
+
+myWriterOptions :: WriterOptions
+myWriterOptions = defaultHakyllWriterOptions { writerHTMLMathMethod = MathJax "" }
+
+config :: Configuration
+config = defaultConfiguration { destinationDirectory = "docs" }
+
+myWriterOptionsWithToc :: Either PandocError WriterOptions
+myWriterOptionsWithToc = do
+  tempRes <- runPure . runWithDefaultPartials $ compileTemplate "" "$toc$\n$body$"
+  case tempRes of
+    Left err -> Left (PandocTemplateError (pack err))
+    Right temp ->
+      pure defaultHakyllWriterOptions
+        { writerTableOfContents = True
+        , writerNumberSections  = True
+        , writerTOCDepth        = 3
+        , writerTemplate        = Just temp
+        }
