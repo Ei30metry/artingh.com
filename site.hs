@@ -3,7 +3,7 @@
 
 import Data.Text (pack, unpack)
 import Hakyll
-import System.FilePath (takeDirectory, takeBaseName, (</>))
+import System.FilePath (takeDirectory, takeBaseName, (</>), takeFileName)
 import Text.Pandoc
 import Text.Pandoc.Options
 import Text.Pandoc.Walk
@@ -18,6 +18,9 @@ main = hakyllWith config $ do
   match "css/*"        $ route idRoute >> compile compressCssCompiler
 
   tags <- buildTags "posts/*.org" (fromCapture "tags/*")
+
+  match ".nojekyll" $ route idRoute >> compile copyFileCompiler
+  match "CNAME"     $ route idRoute >> compile copyFileCompiler
 
   match (fromList ["about.org", "contact.org", "misc.org", "works.org"]) $ do
     route   $ setExtension "html"
@@ -46,7 +49,7 @@ main = hakyllWith config $ do
       writerSettings <- case toc of
             Just _  -> either (throwError . (: []) . show) pure myWriterOptionsWithToc
             Nothing -> pure myWriterOptions
-      dPandocCompilerWith defaultHakyllReaderOptions myWriterOptions
+      dPandocCompilerWith defaultHakyllReaderOptions writerSettings
         >>= saveSnapshot "content"
         >>= loadAndApplyTemplate "templates/post.html" (postCtxWithTags tags)
         >>= loadAndApplyTemplate "templates/default.html" (postCtxWithTags tags)
@@ -141,7 +144,16 @@ myWriterOptions :: WriterOptions
 myWriterOptions = defaultHakyllWriterOptions { writerHTMLMathMethod = MathJax "" }
 
 config :: Configuration
-config = defaultConfiguration { destinationDirectory = "docs" }
+config
+  = defaultConfiguration { destinationDirectory = "docs"
+                         , ignoreFile = ignoreFile'}
+  where
+    ignoreFile' path
+      | takeFileName path `elem` [".nojekyll", "CNAME"]
+      = False
+
+      | otherwise
+      = ignoreFile defaultConfiguration path
 
 myWriterOptionsWithToc :: Either PandocError WriterOptions
 myWriterOptionsWithToc = do
