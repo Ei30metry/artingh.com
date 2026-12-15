@@ -1,6 +1,9 @@
-#+author: Artin Ghasivand
-#+title: Adding OrPatterns to HTC
-#+FILETAGS: :htc:haskell:
+---
+author: Artin Ghasivand
+title: Adding OrPatterns to HTC
+tags: HTC, Haskell
+date: 2026-01-02
+---
 
 TODO: What are OrPatterns and how are they used?
 

@@ -1,5 +1,6 @@
-#+author: Artin Ghasivand
-#+title: Works
+---
+title: Works
+---
 
 * Draft papers
 - Typing of GHC Haskell, part I (Early Draft). Artin Ghasivand, Simon Peyton Jones, and Richard A. Eisenberg

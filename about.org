@@ -1,6 +1,8 @@
-#+title: About
+---
+title: About me
+---
 
-* Bio
+Here is my [[./documents/cv.pdf][CV]].
 
 After finishing high school in 2023, I decided to take a Gap year, and considering that I had fallen in love with the [[https://www.haskell.org/][Haskell]]
 programming language, I spent a lot of time reading about programming language theory, type theory, and compilers.
@@ -13,11 +15,4 @@ For the past 23 months, together with Simon and [[https://richarde.dev][Richard 
 on formalizing GHC's typechecker. Our work has already been influential in GHC's development, and we've found many [["https://gitlab.haskell.org/ghc/ghc/-/issues/?sort=created_date&state=opened&author_username=Ei30metry&first_page_size=20"][bugs]], and
 [[https://github.com/ghc-proposals/ghc-proposals/discussions/663][opportunities for improvement]] because of it!
 
-Other things I'm interested in include, but are not limited to Emacs, Racket, philosophy, running, and cycling.
-* Looking for new opportunieis
-As I continue my journey in the Haskell world, functional programming,
-and compilers, and considering that the paper's fundamental ideas are
-crystalizing, I am actively looking for job opportunities to apply my
-knowledge, learn, and gain more experience. I would love to work on
-projects related to Haskell, GHC, functional programming, compiler
-development, and other things that have anything to do with them.
+Other things I'm interested in include, but are not limited to Emacs, math, logic, philosophy, Scheme, Racket, Agda, Idris2, and Lean4.

@@ -1,4 +1,0 @@
-#+author: Artin Ghasivand
-#+title: Loops and conditional are only useful in programming
-
-Why you shouldn't /program/ your way through life.

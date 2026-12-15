@@ -1,0 +1,99 @@
+<?xml version="1.0" encoding="utf-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom">
+    <title>Ei30metry's blog</title>
+    <link href="https://artingh.com/atom.xml" rel="self" />
+    <link href="https://artingh.com" />
+    <id>https://artingh.com/atom.xml</id>
+    <author>
+        <name>Artin Ghasivand</name>
+        
+        <email>ghasivand.artin@gmail.com</email>
+        
+    </author>
+    <updated>2026-12-15T00:00:00Z</updated>
+    <entry>
+    <title>Productive doom scrolling</title>
+    <link href="https://artingh.com/posts/productive-doom-scrolling/index.html" />
+    <id>https://artingh.com/posts/productive-doom-scrolling/index.html</id>
+    <published>2026-12-15T00:00:00Z</published>
+    <updated>2026-12-15T00:00:00Z</updated>
+    <summary type="html"><![CDATA[<p>I want to admit something I’m not proud of: Parts of <a href="https://gitlab.haskell.org/Ei30metry/haskell/-/tree/wip/pat-con-check-givens?ref_type=heads">HTC</a> were written with the help of LLMs. The reason I’m not proud of it has to do with the quality, and the feeling I had while writing them. The parts in question are hviz (the web app), htc-server, and hbuild, the build system. I’ve been using LLMs ever since GPT4, but as a glorified search engine and nothing more. Nowadays they can do a lot more than that, and that’s the biggest problem of them all. The parts I listed were edited and pasted in the codebase by me, not agents. I bought a Claude subscription last month, gave agentic coding a try, and it felt … well, terrible. I couldn’t do it. I used <a href="https://github.com/manzaltu/claude-code-ide.el">claude-code-ide</a> to get a taste of agentic programming, so I was in my happy place while doing it: Using Emacs and Ediff. But it still didn’t feel right.</p>
+<p>Last night I used GPT to make some changes to hviz, which is written in <a href="https://www.haskell.org/">Haskell</a> with the <a href="https://haskell-miso.org/">miso</a> package. I got a lot of things done. I have no frontend experience, and I didn’t want to kickstart another yak shaving session. “I” added: A button that extends the proof-node panel with the parent node’s gamma, a resizable left pane with a new Haskell-purple theme, and some more stuff that I don’t remember at the top of my head – which is an insane thing to say and goes to show how many boxes you get to tick off with the help of LLMs. Oh, I refactored hbuild’s SVG generation too. It’s now incredibly fast. All hunky-dory, right? No. Throughout all this time, I felt like I wasn’t doing anything. It felt like I was doom scrolling, only this time, I wasn’t feeling unproductive. I looked at the clock and realized around four to five hours had passed, and it felt like something had reached out to the hands – probably the LLM .. – and swirled the hands. As if it had closed my eyes, snatched a big chunk of time, and tweaked the clock hands accordingly. It felt terrible. The binge-watching-two-seasons-of “insert your favorite show” kind of terrible. The fuck-you-Zuckerberg-where-did-the-last-hour-go kind of terrible. Which is, to be short, the “I just wasted my time” kind of terrible. But that’s not true, I hadn’t “wasted” my time; not by productivity standards!</p>
+<p>I keep going back to the day I decided I wanted to work on adding dependent types to Haskell – <a href="https://discourse.haskell.org/t/ann-experimental-dependent-types-in-haskell-fork/15214?u=ei30metry">the irony</a> … – and what motivated me. Let’s go even further back in time: the time I decided I wanted to switch from a biology major in high school, and get into computer science. When I reminisce about those days, what I remember is not the tasks I ticked off, or when my first program compiled and did what I intended it to do; yes, those too, but not mainly. What I remember is the joy I felt by doing those things. The joy I felt while studying those things. I was reading <a href="https://www.manning.com/books/get-programming-with-haskell">Get programming with Haskell</a> and Jon Hopkins’s <a href="https://youtu.be/ryFGMkkckaM?si=r7TYnVXGQrP9M15P">Monsters theme</a> was pushing me through Charles Darwin’s feelings when he discovered natural selection: I felt like I was understanding the universe I was born into. One typeclass at a time. I saw this funny operator (&lt;*&gt;), which let you do function application without having to think about the enclosing context: Is this function in a failable context? Is the argument in a failable context? What about a non-deterministic context? What about …. Yes. Who cares. Just do: <code>Just (*) &lt;*&gt; Just 2 &lt;*&gt; Just 3</code>, and you will get: <code>Just 6</code>!
+Just do <code>(+) &lt;$&gt; [1,2,3,4] &lt;*&gt; [5,6,7]</code>, and you will get all the possible combinations of adding the elements of the first list to the second one. My mind was blown. I got shivers down my spine. That’s what was missing from last night’s coding session. It felt like I didn’t learn anything. It felt like “I” didn’t create anything.</p>
+<p>I hope we still see the value of thinking about these details, and in return, learn something about the world we live in. That’s what all of this comes down to for me. I hope someday, some kid will see the <a href="https://hackage-content.haskell.org/package/base-4.22.1.0/docs/Prelude.html#t:Applicative">Applicative</a> type class and have his mind blown by the sheer power of abstraction, or the rather simple idea of scope, or what it means for something to be ambiguous, and then think to himself “The other day John told Barbara he bought a new car. How did Barbara know who ‘he’ is? Hmm, this is kind of like when you have an <code>x : a</code>, but you don’t know in what context <code>x</code> has type <code>a</code>. Wow! I wonder what’s the relationship between scope in formal language and scope in natural language.” These small discoveries were what kept me going, and what <em>keeps</em> me going. In a way, that’s all that will be left – which is enough. I worry we’ll have more and more people approaching intellectual activity as a means to an end. I hope the scale balances itself by having more people approaching intellectual activities for their own sake. This is not a straightforward thing. These two are not mutually exclusive. I’m sure some of the best mathematicians and scientists wanted to get something done, which in turn forced them to think about the details, and in turn, they fell in love with the craft itself.</p>
+<p>I hope we don’t ruin the fun of creation and discovery for the next generation. And I hope you don’t ruin the fun for yourself either.
+For fun is what drives creativity.</p>]]></summary>
+</entry>
+<entry>
+    <title>Introducing HTC, The Haskell Typechecker</title>
+    <link href="https://artingh.com/posts/introducing-htc/index.html" />
+    <id>https://artingh.com/posts/introducing-htc/index.html</id>
+    <published>2025-09-27T00:00:00Z</published>
+    <updated>2025-09-27T00:00:00Z</updated>
+    <summary type="html"><![CDATA[<p>The <a href="https://www.haskell.org/ghc/">Glasgow Haskell compiler</a> (GHC) has become the de faco platform for experimenting with type-system features in a large, production-ready programming language. From higher-rank types and impredicativity, to linear types, there have been many changes in the way the typechecker works. GHC’s typechecker is incredibly flexible, supported by high-quality notes, with readability as a priority. Still, some parts are more complicated than they need to be, and often there’s no easy way around complexity. Some of this complexity has to do with Template Haskell, and some comes from the need to make the compiler as fast as possible. Although the optimization techniques are incredibly well-known and used by the majority of the industry-strength compilers in the wild, they can sometimes make the code harder to read. As convenient as Continuation-Passing Style is, it’s not the best when you are trying to find out what function actually deals with typechecking patterns.</p>
+<p>There’s also another important factor: GHC’s current typechecker is the result of stacking many academic papers, and it’s not so easy to see how the added type-system features interact with each other. There is no unified formalization for these rules. It’s important to know that we are only talking about the surface language of Haskell and not Core (System-FC), the intermediate language that everything is desugared into.</p>
+<p>Enter The Haskell Compiler (<a href="https://gitlab.haskell.org/Ei30metry/haskell/-/tree/wip/pat-con-check-givens?ref_type=heads">HTC</a>). HTC is a new Haskell typechecker, based on a formalism that supports the following extensions:</p>
+<ul>
+<li>ImpredicativeTypes</li>
+<li>RequiredTypeArguments</li>
+<li>ShallowSubsumption</li>
+<li>DeepSubsumption</li>
+<li>OrPatterns</li>
+<li>PatternSignatures</li>
+<li>ViewPatterns</li>
+<li>PatternSynonyms</li>
+<li>PatternSignatureBinds</li>
+<li>GADTs</li>
+<li>Existentials</li>
+<li>RankNTypes</li>
+<li>PolyKinds</li>
+<li>LambdaCase</li>
+<li>LambdaCases</li>
+<li>TypeApplication</li>
+<li>ScopedTypeVariables</li>
+<li>Modern Scoped Type variables (<a href="https://github.com/ghc-proposals/ghc-proposals/blob/master/proposals/0448-type-variable-scoping.rst">proposal 448</a>)</li>
+</ul>
+<p>It’s written for readability and a one-to-one correspondence with the formalism paper. Every judgement has a corresponding function and every equation of that function has a one-to-one correspondance with the rule. Aside from a few implementation-specific details, every line corresponds to a premise.</p>
+<p>As an example, let’s have a look at the rule responsible for the typing of applications: Expr-App.
+Here is the inference rule:</p>
+<img src="/images/expr-app.svg" alt="Expr-App">
+
+<p>And here is its implementation:</p>
+<div class="sourceCode" id="cb1"><pre class="sourceCode haskell"><code class="sourceCode haskell"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="ot">tcExpr ::</span> <span class="dt">Gamma</span> <span class="ot">-&gt;</span> <span class="dt">Expr</span> <span class="ot">-&gt;</span> <span class="dt">ExpType</span> <span class="ot">-&gt;</span> <span class="dt">Tc</span> ()</span>
+<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a><span class="co">-- | Rule: Expr-App</span></span>
+<span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a>tcExpr gamma e<span class="op">@</span>(<span class="dt">TApp</span> head' args) expType</span>
+<span id="cb1-5"><a href="#cb1-5" aria-hidden="true" tabindex="-1"></a>  <span class="ot">=</span> withDeriv <span class="st">&quot;Expr-App&quot;</span> (\_ <span class="ot">-&gt;</span> [(<span class="st">&quot;G&quot;</span>,  pretty gamma)</span>
+<span id="cb1-6"><a href="#cb1-6" aria-hidden="true" tabindex="-1"></a>                                ,(<span class="st">&quot;e&quot;</span>,  pretty e)</span>
+<span id="cb1-7"><a href="#cb1-7" aria-hidden="true" tabindex="-1"></a>                                ,(<span class="st">&quot;:b&quot;</span>, pretty expType)]) <span class="op">$</span> <span class="kw">do</span></span>
+<span id="cb1-8"><a href="#cb1-8" aria-hidden="true" tabindex="-1"></a>  sigma <span class="ot">&lt;-</span> tcHeadExpr gamma head'</span>
+<span id="cb1-9"><a href="#cb1-9" aria-hidden="true" tabindex="-1"></a>  (exprs, phis) <span class="ot">&lt;-</span> tcInstExpr gamma sigma args expType</span>
+<span id="cb1-10"><a href="#cb1-10" aria-hidden="true" tabindex="-1"></a>  <span class="fu">mapM_</span> (<span class="fu">uncurry</span> (tcArg gamma)) <span class="op">$</span> <span class="fu">zip</span> exprs phis</span></code></pre></div>
+<h2 id="you-should-use-htc-for-your-haskell-adventures">You should use HTC for your Haskell adventures!</h2>
+<p>HTC, just like GHC is built for researchers and programmers to play around with their ideas. Here are a few ideas at the top of my mind. I’d definitely like to try some of them out when the formalism is fully fleshed-out.</p>
+<ul>
+<li>Kindchecking of datatypes</li>
+<li>Type classes</li>
+<li>Haskell modules</li>
+<li>ML-style modules</li>
+<li>Implicit modules</li>
+<li>Module support</li>
+<li>runtime (either Strict or Lazy!)</li>
+<li>LLVM backend</li>
+<li>Linear types</li>
+<li>Ownership</li>
+<li>Row types</li>
+<li>Macros</li>
+<li>Actual repl</li>
+<li>New language server</li>
+<li>Dependent types</li>
+</ul>
+<h2 id="htcs-coolest-trick">HTC’s coolest trick</h2>
+<p>Perhaps the coolest thing about HTC is its ability to generate the derivation tree of the programs it typechecks. That’s what the <code>withDeriv</code> function is doing in the <code>Expr-App</code> examples. I’ll defintely write a follow-up post on the derivation trees, but here is the gist of it: Each typechecking equation in HTC is wrapped in <code>withDeriv</code>, which build the program’s derivation tree recursively – even when typechecking fails or an assertion failure happens. There’s also a web app written in <a href="Https://haskell-miso.org/">Miso</a>, which lets you walk through the nodes, and inspect what each instantiation variable was instantiated at that node. Here is a screenshot of what it looks like:</p>
+<img src="/images/hviz-demo.jpg" alt="Hviz demo">
+
+<p>That’s it for now. Cheers!</p>]]></summary>
+</entry>
+
+</feed>

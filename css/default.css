@@ -219,4 +219,10 @@ article .header {
     float: left;
     font-size: 1.8rem;
   }
+
+  article img {
+      display: block;
+      max-width: 100%;
+      height: auto;
+  }
 }

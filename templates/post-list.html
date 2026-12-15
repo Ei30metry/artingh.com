@@ -1,7 +1,14 @@
+<div class="feed-subscribe">
+    <p>Feeds: <a href="/atom.xml">Atom</a> | <a href="/feed.xml">RSS</a></p>
+</div>
+
 <ul>
     $for(posts)$
         <li>
             <a href="$url$">$title$</a> - $date$
+            $if(tags)$
+                <span class="post-tags">[$tags$]</span>
+            $endif$
         </li>
     $endfor$
 </ul>
