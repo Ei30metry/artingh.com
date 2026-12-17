@@ -3,7 +3,7 @@
 
 import Data.Text (pack, unpack)
 import Hakyll
-import System.FilePath (takeDirectory, takeBaseName, (</>), takeFileName)
+import System.FilePath (takeDirectory, takeBaseName, (</>), takeFileName, takeExtension, normalise)
 import Text.Pandoc
 import Text.Pandoc.Options
 import Text.Pandoc.Walk
@@ -51,11 +51,12 @@ main = hakyllWith config $ do
       ident <- getUnderlying
       toc   <- getMetadataField ident "toc"
 
-      csl  <- load "csl/acm-sig-proceedings.csl"
-      bib  <- load "bib/references.bib"
-      doc0 <- getResourceBody >>= readPandocWith citeReaderOptions
-      doc  <- processPandocBiblio csl bib
+      csl   <- load "csl/acm-sig-proceedings.csl"
+      bib   <- load "bib/references.bib"
+      doc0  <- getResourceBody >>= readPandocWith citeReaderOptions
+      cited <- processPandocBiblio csl bib
                 (fmap (setMeta "link-citations" True) doc0)
+      doc <- traverse (resolveOrgLinks ident) cited
 
       tocItem <- case toc of
         Nothing -> makeItem ""
@@ -158,6 +159,19 @@ cleanRoute = customRoute createIndexRoute
   where
     createIndexRoute ident =
       let p = toFilePath ident in takeDirectory p </> takeBaseName p </> "index.html"
+
+resolveOrgLinks :: Identifier -> Pandoc -> Compiler Pandoc
+resolveOrgLinks source = walkM $ \case
+  Link attr label (url, title)
+    | not (isExternal (unpack url)), takeExtension path == ".org" -> do
+        let target = fromFilePath $
+              normalise (takeDirectory (toFilePath source) </> path)
+        getRoute target >>= \case
+          Nothing -> fail ("Broken link to " ++ path ++ " in " ++ toFilePath source)
+          Just r  -> pure (Link attr label (pack (toUrl r ++ anchor), title))
+    where
+      (path, anchor) = break (== '#') (unpack url)
+  inline -> pure inline
 
 myWriterOptions :: WriterOptions
 myWriterOptions = defaultHakyllWriterOptions { writerHTMLMathMethod = MathJax "" }

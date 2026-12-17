@@ -248,6 +248,6 @@ Here is the full equation:
 #+end_src
 
 * Conclusion
-Ignore the ~withDeriv~ stuff for now. ~withDeriv~ is an incredibly interesting piece of the typechecker, and it deserves its own, separate blogpost. For now, it suffices to know that it records which typing rules fire, and we can use that to build the typing derivation of the program itself. And we are done! HTC now supports Or-patterns!
+Ignore the ~withDeriv~ stuff for now. ~withDeriv~ is an incredibly interesting piece of the typechecker, and it [[file:htc-with-deriv-part-I.org][deserves its own, separate blogpost]]. For now, it suffices to know that it records which typing rules fire, and we can use that to build the typing derivation of the program itself. And we are done! HTC now supports Or-patterns!
 
 * References

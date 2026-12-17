@@ -1,0 +1,285 @@
+---
+author: Artin Ghasivand
+title: How HTC builds derivation trees (part 1)
+date: 2026-05-03
+tags: HTC, Haskell
+toc: true
+---
+
+* Overall idea
+In the [[file:introducing-htc.org][previous post]], we talked about how the type-inference algorithm implemented in the HTC typechecker directly implements the inference rules of the corresponding paper. Now, we want to take advantage of this fact and generate a derivation tree that corresponds to the program we are typechecking. But how can we do this nicely? We can do this by building the tree of our typechecking functions' execution order. In fact, the mechanism described here could be utilized to build the execution graph of any function, or program.
+
+* Assumptions
+- ~Tc~ is semantically equivalent to ~ReaderT Env~
+- ~TcRef~ is semantically equivalent to ~IORef~
+- ~updEnv~ is semantically equivalent to ~Reader~'s ~local~
+- Any function prefixed with ~tc~ has a corresponding judgement in the specification
+
+* Our plan
+Each time an inference-rule fires, it should get a dedicated node in our tree. Each node should have:
+- The inference rule's name
+- The metavariables of the rule and their instantiation at that specific point
+- A unique number, which would also denote /when/ it was fired
+- The node's children
+
+But how can we do such a thing?
+
+Let's have a look at our ~tcHeadExpr~ function, which directly implements the judgement that types the head of an n-ary application. If we have ~id 3~, ~tcHeadExpr~ will return the type of ~id~. Keep in mind that we don't really care about the definitions in this post, so don't worry about them.
+
+#+begin_src haskell
+  {- *********************************************************************
+  ,*                                                                      *
+  ,*                    Gamma |-head_expr head : sigma                    *
+  ,*                                                                      *
+  ,********************************************************************* -}
+
+  tcHeadExpr :: Gamma -> Head -> Tc Sigma
+  tcHeadExpr gamma h@(HVar var)
+    = case lookupGamma gamma (GTVar var) of
+
+        -- | Rule: HeadExpr-Var
+        Right sigma -> pure sigma
+
+        -- | Rule: HeadExpr-NamedHole
+        Left err | isNamedWC var -> do
+                     let lvl = gammaTcLevel gamma
+                     tau <- tauToSigma . uniVarT <$> newUniVarOfKindType lvl
+                     pure tau
+
+                 | otherwise -> throwError err
+
+  -- | Rule: HeadExpr-Ann
+  tcHeadExpr gamma h@(HAnn expr typ) = do
+    sigma <- tcTyp gamma typ (Check typeSigma)
+    tcArg gamma expr sigma
+    pure sigma
+
+  tcHeadExpr gamma h@(HConLike kp) = do
+    res <- lookupGammaTc gamma (GKP kp)
+    case res of
+
+      -- | Rule: HeadExpr-DataCon
+      DataConRes dct -> pure (fromDataConType dct)
+
+      -- | Rule: HeadExpr-PatSyn
+      PatSynRes _ pst -> pure (fromPatSynType pst)
+
+  -- | Rule: HeadExpr-Infer
+  tcHeadExpr gamma h@(HTerm expr) = do
+    rho <- tcInferRho_ (gammaTcLevel gamma) (tcExpr gamma expr)
+    pure (rhoToSigma rho)
+
+  tcHeadExpr _ HWildCard
+    = pprPanic "tcHeadExpr" (pretty "Holes are not supported yet!")
+#+end_src
+Typechecking functions naturally form a mutual recursion, for example, in this case ~tcHeadExpr~ forms a mutual recursion with ~tcExpr~, so as expected, our solution should handle it with ease. After all, these recursions are the basis of our derivations! Okay, now that we have that out of the way, we can get back to the problem.
+
+* Defining the API
+At the call-site, we want to capture:
+- The name of the rule
+- What the rule's metavariables were instantiated to at this specific invocation.
+- The node's children
+
+** Challenges
+
+1. First challenge: We don't have all the instantiations of our metavariables at the time of calling, we will learn some of them when the node has finished typechecking. Because of this, we can't just pass everything as a list. We need a closure, which given the result of the typechecking function, will evaluate to a list containing al the metavariables and their instantiations.
+
+2. Second challenge: We want the rules to contain both the name of the metavariable, and its value. But remember that these are not always the same.
+   We will have to store ~Sigma~, ~Gamma~, ~Delta~, ~Rho~, ~TyVar~, ~SkolTyVar~, and ~Head~. There are many design decisions here, but we are going to go with the simplest one: use their pretty instance.
+
+3. Third challenge: The "return type" of some of our judgements is not a single entity, but rather, multiple ones. Take the expression instantiation judgement as an example:
+  #+BEGIN_EXPORT html
+  <img src="/images/iexpr-judge-sig.svg" alt="IExpr judgement signature">
+#+END_EXPORT
+  This function returns a 4-tuple. Therefore we actually need to make sure that the closure's type matches the return tyhpe of the body.
+
+Here is the final type:
+#+begin_src haskell
+  withDeriv :: String                      -- Rule name
+            -> (a -> [(String, Doc Text)]) -- Metavariable instantiation pairs
+            -> Tc a                        -- The actual body
+            -> Tc a
+#+end_src
+
+Let's look at the call-site of our new ~withDeriv~ function at ~HeadExpr-Ann~:
+#+begin_src haskell
+  -- | Rule: HeadExpr-Ann
+  tcHeadExpr gamma h@(HAnn expr typ)
+    = withDeriv "HeadExpr-Ann"
+                (\sigma -> [("G",  pretty gamma)
+                           ,("h",  pretty h)
+                           ,("sg", pretty sigma)]) $ do
+    sigma <- tcTyp gamma typ (Check typeSigma)
+    tcArg gamma expr sigma
+    pure sigma
+#+end_src
+
+All you need to do is wrap the RHS of every typechecking-related function with our new ~withDeriv~ function. Here are some examples:
+#+begin_src haskell
+  tcHeadExpr :: Gamma -> Head -> Tc Sigma
+  tcHeadExpr gamma h@(HConLike kp) = do
+    res <- lookupGammaTc gamma (GKP kp)
+    case res of
+
+      -- | Rule: HeadExpr-DataCon
+      DataConRes dct -> withDeriv "HeadExpr-DataCon"
+                                  (\sigma -> [("G",  pretty gamma)
+                                             ,("h",  pretty h)
+                                             ,("sg", pretty sigma)]) $
+        pure (fromDataConType dct)
+
+      -- | Rule: HeadExpr-PatSyn
+      PatSynRes _ pst -> withDeriv "HeadExpr-PatSyn"
+                                   (\sigma -> [("G",  pretty gamma)
+                                              ,("h",  pretty h)
+                                              ,("sg", pretty sigma)]) $
+        pure (fromPatSynType pst)
+
+  -----------------------------------------------------------------------------
+
+  tcPat :: Gamma -> SigmaEnv -> Pat -> ExpType TcSigma -> Tc Delta
+
+  -- | Rule: Pat-WildCardCheck
+  tcPat gamma sigs pat@TWildCardT expType@(Check _)
+    = withDeriv "Pat-WildCardCheck"
+                (\delta -> [("G",  pretty gamma)
+                           ,("S",  pretty sigs)
+                           ,("p",  pretty pat)
+                           ,(":b", pretty expType)
+                           ,("D",  pretty delta)]) $
+    pure (emptyDeltaAt (gammaTcLevel gamma))
+
+    -----------------------------------------------------------------------------
+
+  tcIExpr :: Gamma
+          -> Sigma
+          -> [Arg]
+          -> Tc (MuSubst Sigma, [NonCanCt Wanted], [(Expr, Phi)], Rho)
+
+    -- | Rule: IExpr-SkipSpecified
+  tcIExpr gamma sg@(SpecifiedS (alpha, kappa) sigma) args@(InvisArg TWildCardT : as)
+    = withDeriv "IExpr-SkipSpecified"
+                 (\(theta, qs, ePairs, rho_r) -> [("G",      pretty gamma)
+                                                 ,("sg",     pretty sg)
+                                                 ,("args",   pretty args)
+                                                 ,("btheta", pretty theta)
+                                                 ,("Qs",     pretty qs)
+                                                 ,("ephs",   pretty ePairs)
+                                                 ,("rhor",   pretty rho_r)]) $ do
+        mu <- newMuVar kappa
+        tcIExpr gamma (appTvSubstTau (mkTvSubst [(alpha, muTyVarT mu)]) sigma) as
+#+end_src
+
+* Defining ~withDeriv~
+Let's actually define ~withDeriv~ now
+** Required data types
+First we need to decide what a node is. I propose that we capture get at the call-site plus a unique id for the node, and a list of its children.
+#+begin_src haskell
+  newtype DerivId = MkDerivId { unDerivId :: Int }
+    deriving (Eq, Ord, Show, Num)
+
+  data DerivNode =
+    MkDerivNode
+      { derivNodeId       :: DerivId
+      , derivNodeRule     :: String
+      , derivNodeData     :: [(String, Doc Text)]
+      , derivNodeChildren :: [DerivId]
+      } deriving Show
+#+end_src
+For performance purposes, we are going to represent our derivation-tree using Haskell's ~IntMap~. Then our derivation tree will simply be an ~IntMap~ of ~DerivNode~, where:
+~lookup x derivationTree = node where derivNodeId node = x~.
+#+begin_src haskell
+  newtype DerivTree =
+    MkDerivTree
+      { derivTreeNodes  :: IntMap DerivNode
+      }
+#+end_src
+We will use the unique id to capture the execution order too. Therefore, the root's ~derivNodeId~ will be 0.
+
+** Sketching the definition of withDeriv
+The goal is to build a node and put it inside the derivation tree. Remember that the body that we pass to ~withDeriv~ may itself use ~withDeriv~. It should also assign the right derivation ID to its node. Which means it should be aware of the previous one. The most convenient way to do this is by an effectful computation. Our ~Env~ should record the last ~DerivID~, and each time we create a new ~DerivId~, we need to update it. ~withDeriv~ should also collect the ~DerivId~ of the node's immediate children. We can achieve both of these goals by using an ~IORef~, or in this case, ~TcRef~.
+
+For the ~TcRef~ that holds the last ~DerivId~, we just need to read its current value, bump it, put the bumped value inside ~TcRef~, and return the value before we bumped it. We also need to add the new ~DerivId~ to the ~TcRef~ holding the children. After all, the node we are recording is the immediate children of its enclosing ~withDeriv~. For the ~TcRef~ that holds the children, we need to read the current value, run the body with a new ~TcRef~ that's filled with the empty list, and then, read the new ~TcRef~ holding this node's children. There we go! We can construct our node!
+
+** The environment
+One of our assumptions was that we always have an ~Env~ datatype available to us, so it makes sense to add our ~DerivTreeData~ datatype to it. Let's do that.
+#+begin_src haskell
+  data Env =
+    MkEnv
+      { envLastUnique    :: TcRef Unique
+      , envWantedCts     :: TcRef WantedCts
+      , envLangExts      :: [LangExt]
+      , envDerivTreeData :: DerivTreeData -- NEW FIELD
+      }
+
+  data DerivTreeData =
+    MkDerivTreeData
+      { derivTreeDataDerivTree     :: TcRef DerivTree
+      , derivTreeDataLastDerivId   :: TcRef DerivId   -- Holds the last DerivId
+      , derivTreeDataDerivChildren :: TcRef [DerivId] -- Holds the children of the last invocation of withDeriv
+      }
+
+  getDerivTreeData :: Tc DerivTreeData
+  getDerivTreeData = envDerivTreeData <$> getEnv
+#+end_src
+The ~envDerivTreeData~ field is the only one we care about.
+
+** Creating new DerivIds for our nodes
+
+Here is the function that gives us the new ~DerivId~, and adds it to the children of the enclosing ~withDeriv~:
+#+begin_src haskell
+  newDerivChildId :: Tc DerivId
+  newDerivChildId = do
+    (MkDerivTreeData { derivTreeDataLastDerivId   = lastId_ref
+                     , derivTreeDataDerivChildren = parent_ref }) <- getDerivTreeData
+    derivId <- nextDerivId lastId_ref
+    modifyTcRef parent_ref (derivId :)
+    return derivId
+
+  nextDerivId :: TcRef DerivId -> Tc DerivId
+  nextDerivId ref = do
+    i <- readTcRef ref
+    modifyTcRef ref (+ 1)
+    pure i
+#+end_src
+
+** Putting the node inside the DerivationTree
+#+begin_src haskell
+  insertDerivNode :: DerivNode -> DerivTree -> DerivTree
+  insertDerivNode node (MkDerivTree i_map)
+    = MkDerivTree (I.insert (unDerivId . derivNodeId $ node) node i_map)
+
+  emitDeriv :: DerivNode -> Tc ()
+  emitDeriv node = do
+    dt_ref <- derivTreeDataDerivTree <$> getDerivTreeData
+    modifyTcRef dt_ref (insertDerivNode node)
+#+end_src
+
+** Putting it all together
+#+begin_src haskell
+  withDeriv :: String                      -- Rule name
+            -> (a -> [(String, Doc Text)]) -- Metavariable and instantiation pairs
+            -> Tc a                        -- The actual body
+            -> Tc a
+  withDeriv ruleName pprFunction thing_inside = do
+    derivId <- newDerivChildId
+    children_ref <- newTcRef []
+    res <- updEnv (\env ->
+      env { envDerivTreeData =
+            (envDerivTreeData env) { derivTreeDataDerivChildren = children_ref } }) thing_inside
+    children <- readTcRef children_ref
+    let nodeData  = pprFunction res
+        derivNode = MkDerivNode { derivNodeId       = derivId
+                                , derivNodeRule     = ruleName
+                                , derivNodeData     = nodeData
+                                , derivNodeChildren = children }
+    emitDeriv derivNode
+    pure res
+#+end_src
+* Can we improve our solution?
+Of course! For the sake of simplicity, we put the data we needed in our ~Tc~ monad, but we could very well extract the operations we need into a new monad-transformer -- or if you are feeling fancy, an effect -- that handles these operations, and by doing so simplifies our Typechecking monad.
+* Further use cases
+Interestingly enough, using this we can get a list of the exact unification variables that were introduced by each node, which would lend us a hand when looking at those ginormous trace files. But that's because we generate the unification variable by incrementing the previous one i.e, they are generated monotonically.
+
+* Next part
+In the next part we'll make sure our ~withDeriv~ function can handle typechecking failures and even assertion failures! We will use a structure that would let us zonk the tree, so that we get rid of the unification variables that were unified by the solver.
