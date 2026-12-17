@@ -10,8 +10,257 @@
         <email>ghasivand.artin@gmail.com</email>
         
     </author>
-    <updated>2026-12-17T00:00:00Z</updated>
+    <updated>2026-12-18T00:00:00Z</updated>
     <entry>
+    <title>How HTC builds derivation trees (part 1)</title>
+    <link href="https://artingh.com/posts/htc-with-deriv-part-I/index.html" />
+    <id>https://artingh.com/posts/htc-with-deriv-part-I/index.html</id>
+    <published>2026-12-18T00:00:00Z</published>
+    <updated>2026-12-18T00:00:00Z</updated>
+    <summary type="html"><![CDATA[<h2 data-number="1" id="overall-idea"><span class="header-section-number">1</span> Overall idea</h2>
+<p>In the <a href="/posts/introducing-htc/index.html">previous post</a>, we talked about how the type-inference algorithm implemented in the HTC typechecker directly implements the inference rules of the corresponding paper. Now, we want to take advantage of this fact and generate a derivation tree that corresponds to the program we are typechecking. But how can we do this nicely? We can do this by building the tree of our typechecking functions’ execution order. In fact, the mechanism described here could be utilized to build the execution graph of any function, or program.</p>
+<h2 data-number="2" id="assumptions"><span class="header-section-number">2</span> Assumptions</h2>
+<ul>
+<li><code>Tc</code> is semantically equivalent to <code>ReaderT Env</code></li>
+<li><code>TcRef</code> is semantically equivalent to <code>IORef</code></li>
+<li><code>updEnv</code> is semantically equivalent to <code>Reader</code>’s <code>local</code></li>
+<li>Any function prefixed with <code>tc</code> has a corresponding judgement in the specification</li>
+</ul>
+<h2 data-number="3" id="our-plan"><span class="header-section-number">3</span> Our plan</h2>
+<p>Each time an inference-rule fires, it should get a dedicated node in our tree. Each node should have:</p>
+<ul>
+<li>The inference rule’s name</li>
+<li>The metavariables of the rule and their instantiation at that specific point</li>
+<li>A unique number, which would also denote <em>when</em> it was fired</li>
+<li>The node’s children</li>
+</ul>
+<p>But how can we do such a thing?</p>
+<p>Let’s have a look at our <code>tcHeadExpr</code> function, which directly implements the judgement that types the head of an n-ary application. If we have <code>id 3</code>, <code>tcHeadExpr</code> will return the type of <code>id</code>. Keep in mind that we don’t really care about the definitions in this post, so don’t worry about them.</p>
+<div class="sourceCode" id="cb1"><pre class="sourceCode haskell"><code class="sourceCode haskell"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="co">{- *********************************************************************</span></span>
+<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="co">*                                                                      *</span></span>
+<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a><span class="co">*                    Gamma |-head_expr head : sigma                    *</span></span>
+<span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a><span class="co">*                                                                      *</span></span>
+<span id="cb1-5"><a href="#cb1-5" aria-hidden="true" tabindex="-1"></a><span class="co">********************************************************************* -}</span></span>
+<span id="cb1-6"><a href="#cb1-6" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-7"><a href="#cb1-7" aria-hidden="true" tabindex="-1"></a><span class="ot">tcHeadExpr ::</span> <span class="dt">Gamma</span> <span class="ot">-&gt;</span> <span class="dt">Head</span> <span class="ot">-&gt;</span> <span class="dt">Tc</span> <span class="dt">Sigma</span></span>
+<span id="cb1-8"><a href="#cb1-8" aria-hidden="true" tabindex="-1"></a>tcHeadExpr gamma h<span class="op">@</span>(<span class="dt">HVar</span> var)</span>
+<span id="cb1-9"><a href="#cb1-9" aria-hidden="true" tabindex="-1"></a>  <span class="ot">=</span> <span class="kw">case</span> lookupGamma gamma (<span class="dt">GTVar</span> var) <span class="kw">of</span></span>
+<span id="cb1-10"><a href="#cb1-10" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-11"><a href="#cb1-11" aria-hidden="true" tabindex="-1"></a>      <span class="co">-- | Rule: HeadExpr-Var</span></span>
+<span id="cb1-12"><a href="#cb1-12" aria-hidden="true" tabindex="-1"></a>      <span class="dt">Right</span> sigma <span class="ot">-&gt;</span> <span class="fu">pure</span> sigma</span>
+<span id="cb1-13"><a href="#cb1-13" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-14"><a href="#cb1-14" aria-hidden="true" tabindex="-1"></a>      <span class="co">-- | Rule: HeadExpr-NamedHole</span></span>
+<span id="cb1-15"><a href="#cb1-15" aria-hidden="true" tabindex="-1"></a>      <span class="dt">Left</span> err <span class="op">|</span> isNamedWC var <span class="ot">-&gt;</span> <span class="kw">do</span></span>
+<span id="cb1-16"><a href="#cb1-16" aria-hidden="true" tabindex="-1"></a>                   <span class="kw">let</span> lvl <span class="ot">=</span> gammaTcLevel gamma</span>
+<span id="cb1-17"><a href="#cb1-17" aria-hidden="true" tabindex="-1"></a>                   tau <span class="ot">&lt;-</span> tauToSigma <span class="op">.</span> uniVarT <span class="op">&lt;$&gt;</span> newUniVarOfKindType lvl</span>
+<span id="cb1-18"><a href="#cb1-18" aria-hidden="true" tabindex="-1"></a>                   <span class="fu">pure</span> tau</span>
+<span id="cb1-19"><a href="#cb1-19" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-20"><a href="#cb1-20" aria-hidden="true" tabindex="-1"></a>               <span class="op">|</span> <span class="fu">otherwise</span> <span class="ot">-&gt;</span> throwError err</span>
+<span id="cb1-21"><a href="#cb1-21" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-22"><a href="#cb1-22" aria-hidden="true" tabindex="-1"></a><span class="co">-- | Rule: HeadExpr-Ann</span></span>
+<span id="cb1-23"><a href="#cb1-23" aria-hidden="true" tabindex="-1"></a>tcHeadExpr gamma h<span class="op">@</span>(<span class="dt">HAnn</span> expr typ) <span class="ot">=</span> <span class="kw">do</span></span>
+<span id="cb1-24"><a href="#cb1-24" aria-hidden="true" tabindex="-1"></a>  sigma <span class="ot">&lt;-</span> tcTyp gamma typ (<span class="dt">Check</span> typeSigma)</span>
+<span id="cb1-25"><a href="#cb1-25" aria-hidden="true" tabindex="-1"></a>  tcArg gamma expr sigma</span>
+<span id="cb1-26"><a href="#cb1-26" aria-hidden="true" tabindex="-1"></a>  <span class="fu">pure</span> sigma</span>
+<span id="cb1-27"><a href="#cb1-27" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-28"><a href="#cb1-28" aria-hidden="true" tabindex="-1"></a>tcHeadExpr gamma h<span class="op">@</span>(<span class="dt">HConLike</span> kp) <span class="ot">=</span> <span class="kw">do</span></span>
+<span id="cb1-29"><a href="#cb1-29" aria-hidden="true" tabindex="-1"></a>  res <span class="ot">&lt;-</span> lookupGammaTc gamma (<span class="dt">GKP</span> kp)</span>
+<span id="cb1-30"><a href="#cb1-30" aria-hidden="true" tabindex="-1"></a>  <span class="kw">case</span> res <span class="kw">of</span></span>
+<span id="cb1-31"><a href="#cb1-31" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-32"><a href="#cb1-32" aria-hidden="true" tabindex="-1"></a>    <span class="co">-- | Rule: HeadExpr-DataCon</span></span>
+<span id="cb1-33"><a href="#cb1-33" aria-hidden="true" tabindex="-1"></a>    <span class="dt">DataConRes</span> dct <span class="ot">-&gt;</span> <span class="fu">pure</span> (fromDataConType dct)</span>
+<span id="cb1-34"><a href="#cb1-34" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-35"><a href="#cb1-35" aria-hidden="true" tabindex="-1"></a>    <span class="co">-- | Rule: HeadExpr-PatSyn</span></span>
+<span id="cb1-36"><a href="#cb1-36" aria-hidden="true" tabindex="-1"></a>    <span class="dt">PatSynRes</span> _ pst <span class="ot">-&gt;</span> <span class="fu">pure</span> (fromPatSynType pst)</span>
+<span id="cb1-37"><a href="#cb1-37" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-38"><a href="#cb1-38" aria-hidden="true" tabindex="-1"></a><span class="co">-- | Rule: HeadExpr-Infer</span></span>
+<span id="cb1-39"><a href="#cb1-39" aria-hidden="true" tabindex="-1"></a>tcHeadExpr gamma h<span class="op">@</span>(<span class="dt">HTerm</span> expr) <span class="ot">=</span> <span class="kw">do</span></span>
+<span id="cb1-40"><a href="#cb1-40" aria-hidden="true" tabindex="-1"></a>  rho <span class="ot">&lt;-</span> tcInferRho_ (gammaTcLevel gamma) (tcExpr gamma expr)</span>
+<span id="cb1-41"><a href="#cb1-41" aria-hidden="true" tabindex="-1"></a>  <span class="fu">pure</span> (rhoToSigma rho)</span>
+<span id="cb1-42"><a href="#cb1-42" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-43"><a href="#cb1-43" aria-hidden="true" tabindex="-1"></a>tcHeadExpr _ <span class="dt">HWildCard</span></span>
+<span id="cb1-44"><a href="#cb1-44" aria-hidden="true" tabindex="-1"></a>  <span class="ot">=</span> pprPanic <span class="st">&quot;tcHeadExpr&quot;</span> (pretty <span class="st">&quot;Holes are not supported yet!&quot;</span>)</span></code></pre></div>
+<p>Typechecking functions naturally form a mutual recursion, for example, in this case <code>tcHeadExpr</code> forms a mutual recursion with <code>tcExpr</code>, so as expected, our solution should handle it with ease. After all, these recursions are the basis of our derivations! Okay, now that we have that out of the way, we can get back to the problem.</p>
+<h2 data-number="4" id="defining-the-api"><span class="header-section-number">4</span> Defining the API</h2>
+<p>At the call-site, we want to capture:</p>
+<ul>
+<li>The name of the rule</li>
+<li>What the rule’s metavariables were instantiated to at this specific invocation.</li>
+<li>The node’s children</li>
+</ul>
+<h3 data-number="4.1" id="challenges"><span class="header-section-number">4.1</span> Challenges</h3>
+<ol type="1">
+<li><p>First challenge: We don’t have all the instantiations of our metavariables at the time of calling, we will learn some of them when the node has finished typechecking. Because of this, we can’t just pass everything as a list. We need a closure, which given the result of the typechecking function, will evaluate to a list containing al the metavariables and their instantiations.</p></li>
+<li><p>Second challenge: We want the rules to contain both the name of the metavariable, and its value. But remember that these are not always the same.
+We will have to store <code>Sigma</code>, <code>Gamma</code>, <code>Delta</code>, <code>Rho</code>, <code>TyVar</code>, <code>SkolTyVar</code>, and <code>Head</code>. There are many design decisions here, but we are going to go with the simplest one: use their pretty instance.</p></li>
+<li><p>Third challenge: The “return type” of some of our judgements is not a single entity, but rather, multiple ones. Take the expression instantiation judgement as an example:</p>
+<img src="/images/iexpr-judge-sig.svg" alt="IExpr judgement signature">
+
+<p>This function returns a 4-tuple. Therefore we actually need to make sure that the closure’s type matches the return tyhpe of the body.</p></li>
+</ol>
+<p>Here is the final type:</p>
+<div class="sourceCode" id="cb2"><pre class="sourceCode haskell"><code class="sourceCode haskell"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="ot">withDeriv ::</span> <span class="dt">String</span>                      <span class="co">-- Rule name</span></span>
+<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a>          <span class="ot">-&gt;</span> (a <span class="ot">-&gt;</span> [(<span class="dt">String</span>, <span class="dt">Doc</span> <span class="dt">Text</span>)]) <span class="co">-- Metavariable instantiation pairs</span></span>
+<span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a>          <span class="ot">-&gt;</span> <span class="dt">Tc</span> a                        <span class="co">-- The actual body</span></span>
+<span id="cb2-4"><a href="#cb2-4" aria-hidden="true" tabindex="-1"></a>          <span class="ot">-&gt;</span> <span class="dt">Tc</span> a</span></code></pre></div>
+<p>Let’s look at the call-site of our new <code>withDeriv</code> function at <code>HeadExpr-Ann</code>:</p>
+<div class="sourceCode" id="cb3"><pre class="sourceCode haskell"><code class="sourceCode haskell"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="co">-- | Rule: HeadExpr-Ann</span></span>
+<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a>tcHeadExpr gamma h<span class="op">@</span>(<span class="dt">HAnn</span> expr typ)</span>
+<span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a>  <span class="ot">=</span> withDeriv <span class="st">&quot;HeadExpr-Ann&quot;</span></span>
+<span id="cb3-4"><a href="#cb3-4" aria-hidden="true" tabindex="-1"></a>              (\sigma <span class="ot">-&gt;</span> [(<span class="st">&quot;G&quot;</span>,  pretty gamma)</span>
+<span id="cb3-5"><a href="#cb3-5" aria-hidden="true" tabindex="-1"></a>                         ,(<span class="st">&quot;h&quot;</span>,  pretty h)</span>
+<span id="cb3-6"><a href="#cb3-6" aria-hidden="true" tabindex="-1"></a>                         ,(<span class="st">&quot;sg&quot;</span>, pretty sigma)]) <span class="op">$</span> <span class="kw">do</span></span>
+<span id="cb3-7"><a href="#cb3-7" aria-hidden="true" tabindex="-1"></a>  sigma <span class="ot">&lt;-</span> tcTyp gamma typ (<span class="dt">Check</span> typeSigma)</span>
+<span id="cb3-8"><a href="#cb3-8" aria-hidden="true" tabindex="-1"></a>  tcArg gamma expr sigma</span>
+<span id="cb3-9"><a href="#cb3-9" aria-hidden="true" tabindex="-1"></a>  <span class="fu">pure</span> sigma</span></code></pre></div>
+<p>All you need to do is wrap the RHS of every typechecking-related function with our new <code>withDeriv</code> function. Here are some examples:</p>
+<div class="sourceCode" id="cb4"><pre class="sourceCode haskell"><code class="sourceCode haskell"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="ot">tcHeadExpr ::</span> <span class="dt">Gamma</span> <span class="ot">-&gt;</span> <span class="dt">Head</span> <span class="ot">-&gt;</span> <span class="dt">Tc</span> <span class="dt">Sigma</span></span>
+<span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a>tcHeadExpr gamma h<span class="op">@</span>(<span class="dt">HConLike</span> kp) <span class="ot">=</span> <span class="kw">do</span></span>
+<span id="cb4-3"><a href="#cb4-3" aria-hidden="true" tabindex="-1"></a>  res <span class="ot">&lt;-</span> lookupGammaTc gamma (<span class="dt">GKP</span> kp)</span>
+<span id="cb4-4"><a href="#cb4-4" aria-hidden="true" tabindex="-1"></a>  <span class="kw">case</span> res <span class="kw">of</span></span>
+<span id="cb4-5"><a href="#cb4-5" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-6"><a href="#cb4-6" aria-hidden="true" tabindex="-1"></a>    <span class="co">-- | Rule: HeadExpr-DataCon</span></span>
+<span id="cb4-7"><a href="#cb4-7" aria-hidden="true" tabindex="-1"></a>    <span class="dt">DataConRes</span> dct <span class="ot">-&gt;</span> withDeriv <span class="st">&quot;HeadExpr-DataCon&quot;</span></span>
+<span id="cb4-8"><a href="#cb4-8" aria-hidden="true" tabindex="-1"></a>                                (\sigma <span class="ot">-&gt;</span> [(<span class="st">&quot;G&quot;</span>,  pretty gamma)</span>
+<span id="cb4-9"><a href="#cb4-9" aria-hidden="true" tabindex="-1"></a>                                           ,(<span class="st">&quot;h&quot;</span>,  pretty h)</span>
+<span id="cb4-10"><a href="#cb4-10" aria-hidden="true" tabindex="-1"></a>                                           ,(<span class="st">&quot;sg&quot;</span>, pretty sigma)]) <span class="op">$</span></span>
+<span id="cb4-11"><a href="#cb4-11" aria-hidden="true" tabindex="-1"></a>      <span class="fu">pure</span> (fromDataConType dct)</span>
+<span id="cb4-12"><a href="#cb4-12" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-13"><a href="#cb4-13" aria-hidden="true" tabindex="-1"></a>    <span class="co">-- | Rule: HeadExpr-PatSyn</span></span>
+<span id="cb4-14"><a href="#cb4-14" aria-hidden="true" tabindex="-1"></a>    <span class="dt">PatSynRes</span> _ pst <span class="ot">-&gt;</span> withDeriv <span class="st">&quot;HeadExpr-PatSyn&quot;</span></span>
+<span id="cb4-15"><a href="#cb4-15" aria-hidden="true" tabindex="-1"></a>                                 (\sigma <span class="ot">-&gt;</span> [(<span class="st">&quot;G&quot;</span>,  pretty gamma)</span>
+<span id="cb4-16"><a href="#cb4-16" aria-hidden="true" tabindex="-1"></a>                                            ,(<span class="st">&quot;h&quot;</span>,  pretty h)</span>
+<span id="cb4-17"><a href="#cb4-17" aria-hidden="true" tabindex="-1"></a>                                            ,(<span class="st">&quot;sg&quot;</span>, pretty sigma)]) <span class="op">$</span></span>
+<span id="cb4-18"><a href="#cb4-18" aria-hidden="true" tabindex="-1"></a>      <span class="fu">pure</span> (fromPatSynType pst)</span>
+<span id="cb4-19"><a href="#cb4-19" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-20"><a href="#cb4-20" aria-hidden="true" tabindex="-1"></a><span class="co">-----------------------------------------------------------------------------</span></span>
+<span id="cb4-21"><a href="#cb4-21" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-22"><a href="#cb4-22" aria-hidden="true" tabindex="-1"></a><span class="ot">tcPat ::</span> <span class="dt">Gamma</span> <span class="ot">-&gt;</span> <span class="dt">SigmaEnv</span> <span class="ot">-&gt;</span> <span class="dt">Pat</span> <span class="ot">-&gt;</span> <span class="dt">ExpType</span> <span class="dt">TcSigma</span> <span class="ot">-&gt;</span> <span class="dt">Tc</span> <span class="dt">Delta</span></span>
+<span id="cb4-23"><a href="#cb4-23" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-24"><a href="#cb4-24" aria-hidden="true" tabindex="-1"></a><span class="co">-- | Rule: Pat-WildCardCheck</span></span>
+<span id="cb4-25"><a href="#cb4-25" aria-hidden="true" tabindex="-1"></a>tcPat gamma sigs pat<span class="op">@</span><span class="dt">TWildCardT</span> expType<span class="op">@</span>(<span class="dt">Check</span> _)</span>
+<span id="cb4-26"><a href="#cb4-26" aria-hidden="true" tabindex="-1"></a>  <span class="ot">=</span> withDeriv <span class="st">&quot;Pat-WildCardCheck&quot;</span></span>
+<span id="cb4-27"><a href="#cb4-27" aria-hidden="true" tabindex="-1"></a>              (\delta <span class="ot">-&gt;</span> [(<span class="st">&quot;G&quot;</span>,  pretty gamma)</span>
+<span id="cb4-28"><a href="#cb4-28" aria-hidden="true" tabindex="-1"></a>                         ,(<span class="st">&quot;S&quot;</span>,  pretty sigs)</span>
+<span id="cb4-29"><a href="#cb4-29" aria-hidden="true" tabindex="-1"></a>                         ,(<span class="st">&quot;p&quot;</span>,  pretty pat)</span>
+<span id="cb4-30"><a href="#cb4-30" aria-hidden="true" tabindex="-1"></a>                         ,(<span class="st">&quot;:b&quot;</span>, pretty expType)</span>
+<span id="cb4-31"><a href="#cb4-31" aria-hidden="true" tabindex="-1"></a>                         ,(<span class="st">&quot;D&quot;</span>,  pretty delta)]) <span class="op">$</span></span>
+<span id="cb4-32"><a href="#cb4-32" aria-hidden="true" tabindex="-1"></a>  <span class="fu">pure</span> (emptyDeltaAt (gammaTcLevel gamma))</span>
+<span id="cb4-33"><a href="#cb4-33" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-34"><a href="#cb4-34" aria-hidden="true" tabindex="-1"></a>  <span class="co">-----------------------------------------------------------------------------</span></span>
+<span id="cb4-35"><a href="#cb4-35" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-36"><a href="#cb4-36" aria-hidden="true" tabindex="-1"></a><span class="ot">tcIExpr ::</span> <span class="dt">Gamma</span></span>
+<span id="cb4-37"><a href="#cb4-37" aria-hidden="true" tabindex="-1"></a>        <span class="ot">-&gt;</span> <span class="dt">Sigma</span></span>
+<span id="cb4-38"><a href="#cb4-38" aria-hidden="true" tabindex="-1"></a>        <span class="ot">-&gt;</span> [<span class="dt">Arg</span>]</span>
+<span id="cb4-39"><a href="#cb4-39" aria-hidden="true" tabindex="-1"></a>        <span class="ot">-&gt;</span> <span class="dt">Tc</span> (<span class="dt">MuSubst</span> <span class="dt">Sigma</span>, [<span class="dt">NonCanCt</span> <span class="dt">Wanted</span>], [(<span class="dt">Expr</span>, <span class="dt">Phi</span>)], <span class="dt">Rho</span>)</span>
+<span id="cb4-40"><a href="#cb4-40" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-41"><a href="#cb4-41" aria-hidden="true" tabindex="-1"></a>  <span class="co">-- | Rule: IExpr-SkipSpecified</span></span>
+<span id="cb4-42"><a href="#cb4-42" aria-hidden="true" tabindex="-1"></a>tcIExpr gamma sg<span class="op">@</span>(<span class="dt">SpecifiedS</span> (alpha, kappa) sigma) args<span class="op">@</span>(<span class="dt">InvisArg</span> <span class="dt">TWildCardT</span> <span class="op">:</span> as)</span>
+<span id="cb4-43"><a href="#cb4-43" aria-hidden="true" tabindex="-1"></a>  <span class="ot">=</span> withDeriv <span class="st">&quot;IExpr-SkipSpecified&quot;</span></span>
+<span id="cb4-44"><a href="#cb4-44" aria-hidden="true" tabindex="-1"></a>               (\(theta, qs, ePairs, rho_r) <span class="ot">-&gt;</span> [(<span class="st">&quot;G&quot;</span>,      pretty gamma)</span>
+<span id="cb4-45"><a href="#cb4-45" aria-hidden="true" tabindex="-1"></a>                                               ,(<span class="st">&quot;sg&quot;</span>,     pretty sg)</span>
+<span id="cb4-46"><a href="#cb4-46" aria-hidden="true" tabindex="-1"></a>                                               ,(<span class="st">&quot;args&quot;</span>,   pretty args)</span>
+<span id="cb4-47"><a href="#cb4-47" aria-hidden="true" tabindex="-1"></a>                                               ,(<span class="st">&quot;btheta&quot;</span>, pretty theta)</span>
+<span id="cb4-48"><a href="#cb4-48" aria-hidden="true" tabindex="-1"></a>                                               ,(<span class="st">&quot;Qs&quot;</span>,     pretty qs)</span>
+<span id="cb4-49"><a href="#cb4-49" aria-hidden="true" tabindex="-1"></a>                                               ,(<span class="st">&quot;ephs&quot;</span>,   pretty ePairs)</span>
+<span id="cb4-50"><a href="#cb4-50" aria-hidden="true" tabindex="-1"></a>                                               ,(<span class="st">&quot;rhor&quot;</span>,   pretty rho_r)]) <span class="op">$</span> <span class="kw">do</span></span>
+<span id="cb4-51"><a href="#cb4-51" aria-hidden="true" tabindex="-1"></a>      mu <span class="ot">&lt;-</span> newMuVar kappa</span>
+<span id="cb4-52"><a href="#cb4-52" aria-hidden="true" tabindex="-1"></a>      tcIExpr gamma (appTvSubstTau (mkTvSubst [(alpha, muTyVarT mu)]) sigma) as</span></code></pre></div>
+<h2 data-number="5" id="defining-withderiv"><span class="header-section-number">5</span> Defining <code>withDeriv</code></h2>
+<p>Let’s actually define <code>withDeriv</code> now</p>
+<h3 data-number="5.1" id="required-data-types"><span class="header-section-number">5.1</span> Required data types</h3>
+<p>First we need to decide what a node is. I propose that we capture get at the call-site plus a unique id for the node, and a list of its children.</p>
+<div class="sourceCode" id="cb5"><pre class="sourceCode haskell"><code class="sourceCode haskell"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="kw">newtype</span> <span class="dt">DerivId</span> <span class="ot">=</span> <span class="dt">MkDerivId</span> {<span class="ot"> unDerivId ::</span> <span class="dt">Int</span> }</span>
+<span id="cb5-2"><a href="#cb5-2" aria-hidden="true" tabindex="-1"></a>  <span class="kw">deriving</span> (<span class="dt">Eq</span>, <span class="dt">Ord</span>, <span class="dt">Show</span>, <span class="dt">Num</span>)</span>
+<span id="cb5-3"><a href="#cb5-3" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb5-4"><a href="#cb5-4" aria-hidden="true" tabindex="-1"></a><span class="kw">data</span> <span class="dt">DerivNode</span> <span class="ot">=</span></span>
+<span id="cb5-5"><a href="#cb5-5" aria-hidden="true" tabindex="-1"></a>  <span class="dt">MkDerivNode</span></span>
+<span id="cb5-6"><a href="#cb5-6" aria-hidden="true" tabindex="-1"></a>    {<span class="ot"> derivNodeId       ::</span> <span class="dt">DerivId</span></span>
+<span id="cb5-7"><a href="#cb5-7" aria-hidden="true" tabindex="-1"></a>    ,<span class="ot"> derivNodeRule     ::</span> <span class="dt">String</span></span>
+<span id="cb5-8"><a href="#cb5-8" aria-hidden="true" tabindex="-1"></a>    ,<span class="ot"> derivNodeData     ::</span> [(<span class="dt">String</span>, <span class="dt">Doc</span> <span class="dt">Text</span>)]</span>
+<span id="cb5-9"><a href="#cb5-9" aria-hidden="true" tabindex="-1"></a>    ,<span class="ot"> derivNodeChildren ::</span> [<span class="dt">DerivId</span>]</span>
+<span id="cb5-10"><a href="#cb5-10" aria-hidden="true" tabindex="-1"></a>    } <span class="kw">deriving</span> <span class="dt">Show</span></span></code></pre></div>
+<p>For performance purposes, we are going to represent our derivation-tree using Haskell’s <code>IntMap</code>. Then our derivation tree will simply be an <code>IntMap</code> of <code>DerivNode</code>, where:
+<code>lookup x derivationTree = node where derivNodeId node = x</code>.</p>
+<div class="sourceCode" id="cb6"><pre class="sourceCode haskell"><code class="sourceCode haskell"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a><span class="kw">newtype</span> <span class="dt">DerivTree</span> <span class="ot">=</span></span>
+<span id="cb6-2"><a href="#cb6-2" aria-hidden="true" tabindex="-1"></a>  <span class="dt">MkDerivTree</span></span>
+<span id="cb6-3"><a href="#cb6-3" aria-hidden="true" tabindex="-1"></a>    {<span class="ot"> derivTreeNodes  ::</span> <span class="dt">IntMap</span> <span class="dt">DerivNode</span></span>
+<span id="cb6-4"><a href="#cb6-4" aria-hidden="true" tabindex="-1"></a>    }</span></code></pre></div>
+<p>We will use the unique id to capture the execution order too. Therefore, the root’s <code>derivNodeId</code> will be 0.</p>
+<h3 data-number="5.2" id="sketching-the-definition-of-withderiv"><span class="header-section-number">5.2</span> Sketching the definition of withDeriv</h3>
+<p>The goal is to build a node and put it inside the derivation tree. Remember that the body that we pass to <code>withDeriv</code> may itself use <code>withDeriv</code>. It should also assign the right derivation ID to its node. Which means it should be aware of the previous one. The most convenient way to do this is by an effectful computation. Our <code>Env</code> should record the last <code>DerivID</code>, and each time we create a new <code>DerivId</code>, we need to update it. <code>withDeriv</code> should also collect the <code>DerivId</code> of the node’s immediate children. We can achieve both of these goals by using an <code>IORef</code>, or in this case, <code>TcRef</code>.</p>
+<p>For the <code>TcRef</code> that holds the last <code>DerivId</code>, we just need to read its current value, bump it, put the bumped value inside <code>TcRef</code>, and return the value before we bumped it. We also need to add the new <code>DerivId</code> to the <code>TcRef</code> holding the children. After all, the node we are recording is the immediate children of its enclosing <code>withDeriv</code>. For the <code>TcRef</code> that holds the children, we need to read the current value, run the body with a new <code>TcRef</code> that’s filled with the empty list, and then, read the new <code>TcRef</code> holding this node’s children. There we go! We can construct our node!</p>
+<h3 data-number="5.3" id="the-environment"><span class="header-section-number">5.3</span> The environment</h3>
+<p>One of our assumptions was that we always have an <code>Env</code> datatype available to us, so it makes sense to add our <code>DerivTreeData</code> datatype to it. Let’s do that.</p>
+<div class="sourceCode" id="cb7"><pre class="sourceCode haskell"><code class="sourceCode haskell"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a><span class="kw">data</span> <span class="dt">Env</span> <span class="ot">=</span></span>
+<span id="cb7-2"><a href="#cb7-2" aria-hidden="true" tabindex="-1"></a>  <span class="dt">MkEnv</span></span>
+<span id="cb7-3"><a href="#cb7-3" aria-hidden="true" tabindex="-1"></a>    {<span class="ot"> envLastUnique    ::</span> <span class="dt">TcRef</span> <span class="dt">Unique</span></span>
+<span id="cb7-4"><a href="#cb7-4" aria-hidden="true" tabindex="-1"></a>    ,<span class="ot"> envWantedCts     ::</span> <span class="dt">TcRef</span> <span class="dt">WantedCts</span></span>
+<span id="cb7-5"><a href="#cb7-5" aria-hidden="true" tabindex="-1"></a>    ,<span class="ot"> envLangExts      ::</span> [<span class="dt">LangExt</span>]</span>
+<span id="cb7-6"><a href="#cb7-6" aria-hidden="true" tabindex="-1"></a>    ,<span class="ot"> envDerivTreeData ::</span> <span class="dt">DerivTreeData</span> <span class="co">-- NEW FIELD</span></span>
+<span id="cb7-7"><a href="#cb7-7" aria-hidden="true" tabindex="-1"></a>    }</span>
+<span id="cb7-8"><a href="#cb7-8" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb7-9"><a href="#cb7-9" aria-hidden="true" tabindex="-1"></a><span class="kw">data</span> <span class="dt">DerivTreeData</span> <span class="ot">=</span></span>
+<span id="cb7-10"><a href="#cb7-10" aria-hidden="true" tabindex="-1"></a>  <span class="dt">MkDerivTreeData</span></span>
+<span id="cb7-11"><a href="#cb7-11" aria-hidden="true" tabindex="-1"></a>    {<span class="ot"> derivTreeDataDerivTree     ::</span> <span class="dt">TcRef</span> <span class="dt">DerivTree</span></span>
+<span id="cb7-12"><a href="#cb7-12" aria-hidden="true" tabindex="-1"></a>    ,<span class="ot"> derivTreeDataLastDerivId   ::</span> <span class="dt">TcRef</span> <span class="dt">DerivId</span>   <span class="co">-- Holds the last DerivId</span></span>
+<span id="cb7-13"><a href="#cb7-13" aria-hidden="true" tabindex="-1"></a>    ,<span class="ot"> derivTreeDataDerivChildren ::</span> <span class="dt">TcRef</span> [<span class="dt">DerivId</span>] <span class="co">-- Holds the children of the last invocation of withDeriv</span></span>
+<span id="cb7-14"><a href="#cb7-14" aria-hidden="true" tabindex="-1"></a>    }</span>
+<span id="cb7-15"><a href="#cb7-15" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb7-16"><a href="#cb7-16" aria-hidden="true" tabindex="-1"></a><span class="ot">getDerivTreeData ::</span> <span class="dt">Tc</span> <span class="dt">DerivTreeData</span></span>
+<span id="cb7-17"><a href="#cb7-17" aria-hidden="true" tabindex="-1"></a>getDerivTreeData <span class="ot">=</span> envDerivTreeData <span class="op">&lt;$&gt;</span> getEnv</span></code></pre></div>
+<p>The <code>envDerivTreeData</code> field is the only one we care about.</p>
+<h3 data-number="5.4" id="creating-new-derivids-for-our-nodes"><span class="header-section-number">5.4</span> Creating new DerivIds for our nodes</h3>
+<p>Here is the function that gives us the new <code>DerivId</code>, and adds it to the children of the enclosing <code>withDeriv</code>:</p>
+<div class="sourceCode" id="cb8"><pre class="sourceCode haskell"><code class="sourceCode haskell"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a><span class="ot">newDerivChildId ::</span> <span class="dt">Tc</span> <span class="dt">DerivId</span></span>
+<span id="cb8-2"><a href="#cb8-2" aria-hidden="true" tabindex="-1"></a>newDerivChildId <span class="ot">=</span> <span class="kw">do</span></span>
+<span id="cb8-3"><a href="#cb8-3" aria-hidden="true" tabindex="-1"></a>  (<span class="dt">MkDerivTreeData</span> { derivTreeDataLastDerivId   <span class="ot">=</span> lastId_ref</span>
+<span id="cb8-4"><a href="#cb8-4" aria-hidden="true" tabindex="-1"></a>                   , derivTreeDataDerivChildren <span class="ot">=</span> parent_ref }) <span class="ot">&lt;-</span> getDerivTreeData</span>
+<span id="cb8-5"><a href="#cb8-5" aria-hidden="true" tabindex="-1"></a>  derivId <span class="ot">&lt;-</span> nextDerivId lastId_ref</span>
+<span id="cb8-6"><a href="#cb8-6" aria-hidden="true" tabindex="-1"></a>  modifyTcRef parent_ref (derivId <span class="op">:</span>)</span>
+<span id="cb8-7"><a href="#cb8-7" aria-hidden="true" tabindex="-1"></a>  <span class="fu">return</span> derivId</span>
+<span id="cb8-8"><a href="#cb8-8" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb8-9"><a href="#cb8-9" aria-hidden="true" tabindex="-1"></a><span class="ot">nextDerivId ::</span> <span class="dt">TcRef</span> <span class="dt">DerivId</span> <span class="ot">-&gt;</span> <span class="dt">Tc</span> <span class="dt">DerivId</span></span>
+<span id="cb8-10"><a href="#cb8-10" aria-hidden="true" tabindex="-1"></a>nextDerivId ref <span class="ot">=</span> <span class="kw">do</span></span>
+<span id="cb8-11"><a href="#cb8-11" aria-hidden="true" tabindex="-1"></a>  i <span class="ot">&lt;-</span> readTcRef ref</span>
+<span id="cb8-12"><a href="#cb8-12" aria-hidden="true" tabindex="-1"></a>  modifyTcRef ref (<span class="op">+</span> <span class="dv">1</span>)</span>
+<span id="cb8-13"><a href="#cb8-13" aria-hidden="true" tabindex="-1"></a>  <span class="fu">pure</span> i</span></code></pre></div>
+<h3 data-number="5.5" id="putting-the-node-inside-the-derivationtree"><span class="header-section-number">5.5</span> Putting the node inside the DerivationTree</h3>
+<div class="sourceCode" id="cb9"><pre class="sourceCode haskell"><code class="sourceCode haskell"><span id="cb9-1"><a href="#cb9-1" aria-hidden="true" tabindex="-1"></a><span class="ot">insertDerivNode ::</span> <span class="dt">DerivNode</span> <span class="ot">-&gt;</span> <span class="dt">DerivTree</span> <span class="ot">-&gt;</span> <span class="dt">DerivTree</span></span>
+<span id="cb9-2"><a href="#cb9-2" aria-hidden="true" tabindex="-1"></a>insertDerivNode node (<span class="dt">MkDerivTree</span> i_map)</span>
+<span id="cb9-3"><a href="#cb9-3" aria-hidden="true" tabindex="-1"></a>  <span class="ot">=</span> <span class="dt">MkDerivTree</span> (I.insert (unDerivId <span class="op">.</span> derivNodeId <span class="op">$</span> node) node i_map)</span>
+<span id="cb9-4"><a href="#cb9-4" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb9-5"><a href="#cb9-5" aria-hidden="true" tabindex="-1"></a><span class="ot">emitDeriv ::</span> <span class="dt">DerivNode</span> <span class="ot">-&gt;</span> <span class="dt">Tc</span> ()</span>
+<span id="cb9-6"><a href="#cb9-6" aria-hidden="true" tabindex="-1"></a>emitDeriv node <span class="ot">=</span> <span class="kw">do</span></span>
+<span id="cb9-7"><a href="#cb9-7" aria-hidden="true" tabindex="-1"></a>  dt_ref <span class="ot">&lt;-</span> derivTreeDataDerivTree <span class="op">&lt;$&gt;</span> getDerivTreeData</span>
+<span id="cb9-8"><a href="#cb9-8" aria-hidden="true" tabindex="-1"></a>  modifyTcRef dt_ref (insertDerivNode node)</span></code></pre></div>
+<h3 data-number="5.6" id="putting-it-all-together"><span class="header-section-number">5.6</span> Putting it all together</h3>
+<div class="sourceCode" id="cb10"><pre class="sourceCode haskell"><code class="sourceCode haskell"><span id="cb10-1"><a href="#cb10-1" aria-hidden="true" tabindex="-1"></a><span class="ot">withDeriv ::</span> <span class="dt">String</span>                      <span class="co">-- Rule name</span></span>
+<span id="cb10-2"><a href="#cb10-2" aria-hidden="true" tabindex="-1"></a>          <span class="ot">-&gt;</span> (a <span class="ot">-&gt;</span> [(<span class="dt">String</span>, <span class="dt">Doc</span> <span class="dt">Text</span>)]) <span class="co">-- Metavariable and instantiation pairs</span></span>
+<span id="cb10-3"><a href="#cb10-3" aria-hidden="true" tabindex="-1"></a>          <span class="ot">-&gt;</span> <span class="dt">Tc</span> a                        <span class="co">-- The actual body</span></span>
+<span id="cb10-4"><a href="#cb10-4" aria-hidden="true" tabindex="-1"></a>          <span class="ot">-&gt;</span> <span class="dt">Tc</span> a</span>
+<span id="cb10-5"><a href="#cb10-5" aria-hidden="true" tabindex="-1"></a>withDeriv ruleName pprFunction thing_inside <span class="ot">=</span> <span class="kw">do</span></span>
+<span id="cb10-6"><a href="#cb10-6" aria-hidden="true" tabindex="-1"></a>  derivId <span class="ot">&lt;-</span> newDerivChildId</span>
+<span id="cb10-7"><a href="#cb10-7" aria-hidden="true" tabindex="-1"></a>  children_ref <span class="ot">&lt;-</span> newTcRef []</span>
+<span id="cb10-8"><a href="#cb10-8" aria-hidden="true" tabindex="-1"></a>  res <span class="ot">&lt;-</span> updEnv (\env <span class="ot">-&gt;</span></span>
+<span id="cb10-9"><a href="#cb10-9" aria-hidden="true" tabindex="-1"></a>    env { envDerivTreeData <span class="ot">=</span></span>
+<span id="cb10-10"><a href="#cb10-10" aria-hidden="true" tabindex="-1"></a>          (envDerivTreeData env) { derivTreeDataDerivChildren <span class="ot">=</span> children_ref } }) thing_inside</span>
+<span id="cb10-11"><a href="#cb10-11" aria-hidden="true" tabindex="-1"></a>  children <span class="ot">&lt;-</span> readTcRef children_ref</span>
+<span id="cb10-12"><a href="#cb10-12" aria-hidden="true" tabindex="-1"></a>  <span class="kw">let</span> nodeData  <span class="ot">=</span> pprFunction res</span>
+<span id="cb10-13"><a href="#cb10-13" aria-hidden="true" tabindex="-1"></a>      derivNode <span class="ot">=</span> <span class="dt">MkDerivNode</span> { derivNodeId       <span class="ot">=</span> derivId</span>
+<span id="cb10-14"><a href="#cb10-14" aria-hidden="true" tabindex="-1"></a>                              , derivNodeRule     <span class="ot">=</span> ruleName</span>
+<span id="cb10-15"><a href="#cb10-15" aria-hidden="true" tabindex="-1"></a>                              , derivNodeData     <span class="ot">=</span> nodeData</span>
+<span id="cb10-16"><a href="#cb10-16" aria-hidden="true" tabindex="-1"></a>                              , derivNodeChildren <span class="ot">=</span> children }</span>
+<span id="cb10-17"><a href="#cb10-17" aria-hidden="true" tabindex="-1"></a>  emitDeriv derivNode</span>
+<span id="cb10-18"><a href="#cb10-18" aria-hidden="true" tabindex="-1"></a>  <span class="fu">pure</span> res</span></code></pre></div>
+<h2 data-number="6" id="can-we-improve-our-solution"><span class="header-section-number">6</span> Can we improve our solution?</h2>
+<p>Of course! For the sake of simplicity, we put the data we needed in our <code>Tc</code> monad, but we could very well extract the operations we need into a new monad-transformer – or if you are feeling fancy, an effect – that handles these operations, and by doing so simplifies our Typechecking monad.</p>
+<h2 data-number="7" id="further-use-cases"><span class="header-section-number">7</span> Further use cases</h2>
+<p>Interestingly enough, using this we can get a list of the exact unification variables that were introduced by each node, which would lend us a hand when looking at those ginormous trace files. But that’s because we generate the unification variable by incrementing the previous one i.e, they are generated monotonically.</p>
+<h2 data-number="8" id="next-part"><span class="header-section-number">8</span> Next part</h2>
+<p>In the next part we’ll make sure our <code>withDeriv</code> function can handle typechecking failures and even assertion failures! We will use a structure that would let us zonk the tree, so that we get rid of the unification variables that were unified by the solver.</p>]]></summary>
+</entry>
+<entry>
     <title>Adding OrPatterns to HTC</title>
     <link href="https://artingh.com/posts/htc-adding-or-pats/index.html" />
     <id>https://artingh.com/posts/htc-adding-or-pats/index.html</id>
@@ -325,255 +574,6 @@ Here is the inference rule:</p>
 <img src="/images/hviz-demo.jpg" alt="Hviz demo">
 
 <p>That’s it for now. Cheers!</p>]]></summary>
-</entry>
-<entry>
-    <title>How HTC builds derivation trees (part 1)</title>
-    <link href="https://artingh.com/posts/htc-with-deriv-part-I/index.html" />
-    <id>https://artingh.com/posts/htc-with-deriv-part-I/index.html</id>
-    <published>2026-05-03T00:00:00Z</published>
-    <updated>2026-05-03T00:00:00Z</updated>
-    <summary type="html"><![CDATA[<h2 data-number="1" id="overall-idea"><span class="header-section-number">1</span> Overall idea</h2>
-<p>In the <a href="/posts/introducing-htc/index.html">previous post</a>, we talked about how the type-inference algorithm implemented in the HTC typechecker directly implements the inference rules of the corresponding paper. Now, we want to take advantage of this fact and generate a derivation tree that corresponds to the program we are typechecking. But how can we do this nicely? We can do this by building the tree of our typechecking functions’ execution order. In fact, the mechanism described here could be utilized to build the execution graph of any function, or program.</p>
-<h2 data-number="2" id="assumptions"><span class="header-section-number">2</span> Assumptions</h2>
-<ul>
-<li><code>Tc</code> is semantically equivalent to <code>ReaderT Env</code></li>
-<li><code>TcRef</code> is semantically equivalent to <code>IORef</code></li>
-<li><code>updEnv</code> is semantically equivalent to <code>Reader</code>’s <code>local</code></li>
-<li>Any function prefixed with <code>tc</code> has a corresponding judgement in the specification</li>
-</ul>
-<h2 data-number="3" id="our-plan"><span class="header-section-number">3</span> Our plan</h2>
-<p>Each time an inference-rule fires, it should get a dedicated node in our tree. Each node should have:</p>
-<ul>
-<li>The inference rule’s name</li>
-<li>The metavariables of the rule and their instantiation at that specific point</li>
-<li>A unique number, which would also denote <em>when</em> it was fired</li>
-<li>The node’s children</li>
-</ul>
-<p>But how can we do such a thing?</p>
-<p>Let’s have a look at our <code>tcHeadExpr</code> function, which directly implements the judgement that types the head of an n-ary application. If we have <code>id 3</code>, <code>tcHeadExpr</code> will return the type of <code>id</code>. Keep in mind that we don’t really care about the definitions in this post, so don’t worry about them.</p>
-<div class="sourceCode" id="cb1"><pre class="sourceCode haskell"><code class="sourceCode haskell"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="co">{- *********************************************************************</span></span>
-<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="co">*                                                                      *</span></span>
-<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a><span class="co">*                    Gamma |-head_expr head : sigma                    *</span></span>
-<span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a><span class="co">*                                                                      *</span></span>
-<span id="cb1-5"><a href="#cb1-5" aria-hidden="true" tabindex="-1"></a><span class="co">********************************************************************* -}</span></span>
-<span id="cb1-6"><a href="#cb1-6" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-7"><a href="#cb1-7" aria-hidden="true" tabindex="-1"></a><span class="ot">tcHeadExpr ::</span> <span class="dt">Gamma</span> <span class="ot">-&gt;</span> <span class="dt">Head</span> <span class="ot">-&gt;</span> <span class="dt">Tc</span> <span class="dt">Sigma</span></span>
-<span id="cb1-8"><a href="#cb1-8" aria-hidden="true" tabindex="-1"></a>tcHeadExpr gamma h<span class="op">@</span>(<span class="dt">HVar</span> var)</span>
-<span id="cb1-9"><a href="#cb1-9" aria-hidden="true" tabindex="-1"></a>  <span class="ot">=</span> <span class="kw">case</span> lookupGamma gamma (<span class="dt">GTVar</span> var) <span class="kw">of</span></span>
-<span id="cb1-10"><a href="#cb1-10" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-11"><a href="#cb1-11" aria-hidden="true" tabindex="-1"></a>      <span class="co">-- | Rule: HeadExpr-Var</span></span>
-<span id="cb1-12"><a href="#cb1-12" aria-hidden="true" tabindex="-1"></a>      <span class="dt">Right</span> sigma <span class="ot">-&gt;</span> <span class="fu">pure</span> sigma</span>
-<span id="cb1-13"><a href="#cb1-13" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-14"><a href="#cb1-14" aria-hidden="true" tabindex="-1"></a>      <span class="co">-- | Rule: HeadExpr-NamedHole</span></span>
-<span id="cb1-15"><a href="#cb1-15" aria-hidden="true" tabindex="-1"></a>      <span class="dt">Left</span> err <span class="op">|</span> isNamedWC var <span class="ot">-&gt;</span> <span class="kw">do</span></span>
-<span id="cb1-16"><a href="#cb1-16" aria-hidden="true" tabindex="-1"></a>                   <span class="kw">let</span> lvl <span class="ot">=</span> gammaTcLevel gamma</span>
-<span id="cb1-17"><a href="#cb1-17" aria-hidden="true" tabindex="-1"></a>                   tau <span class="ot">&lt;-</span> tauToSigma <span class="op">.</span> uniVarT <span class="op">&lt;$&gt;</span> newUniVarOfKindType lvl</span>
-<span id="cb1-18"><a href="#cb1-18" aria-hidden="true" tabindex="-1"></a>                   <span class="fu">pure</span> tau</span>
-<span id="cb1-19"><a href="#cb1-19" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-20"><a href="#cb1-20" aria-hidden="true" tabindex="-1"></a>               <span class="op">|</span> <span class="fu">otherwise</span> <span class="ot">-&gt;</span> throwError err</span>
-<span id="cb1-21"><a href="#cb1-21" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-22"><a href="#cb1-22" aria-hidden="true" tabindex="-1"></a><span class="co">-- | Rule: HeadExpr-Ann</span></span>
-<span id="cb1-23"><a href="#cb1-23" aria-hidden="true" tabindex="-1"></a>tcHeadExpr gamma h<span class="op">@</span>(<span class="dt">HAnn</span> expr typ) <span class="ot">=</span> <span class="kw">do</span></span>
-<span id="cb1-24"><a href="#cb1-24" aria-hidden="true" tabindex="-1"></a>  sigma <span class="ot">&lt;-</span> tcTyp gamma typ (<span class="dt">Check</span> typeSigma)</span>
-<span id="cb1-25"><a href="#cb1-25" aria-hidden="true" tabindex="-1"></a>  tcArg gamma expr sigma</span>
-<span id="cb1-26"><a href="#cb1-26" aria-hidden="true" tabindex="-1"></a>  <span class="fu">pure</span> sigma</span>
-<span id="cb1-27"><a href="#cb1-27" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-28"><a href="#cb1-28" aria-hidden="true" tabindex="-1"></a>tcHeadExpr gamma h<span class="op">@</span>(<span class="dt">HConLike</span> kp) <span class="ot">=</span> <span class="kw">do</span></span>
-<span id="cb1-29"><a href="#cb1-29" aria-hidden="true" tabindex="-1"></a>  res <span class="ot">&lt;-</span> lookupGammaTc gamma (<span class="dt">GKP</span> kp)</span>
-<span id="cb1-30"><a href="#cb1-30" aria-hidden="true" tabindex="-1"></a>  <span class="kw">case</span> res <span class="kw">of</span></span>
-<span id="cb1-31"><a href="#cb1-31" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-32"><a href="#cb1-32" aria-hidden="true" tabindex="-1"></a>    <span class="co">-- | Rule: HeadExpr-DataCon</span></span>
-<span id="cb1-33"><a href="#cb1-33" aria-hidden="true" tabindex="-1"></a>    <span class="dt">DataConRes</span> dct <span class="ot">-&gt;</span> <span class="fu">pure</span> (fromDataConType dct)</span>
-<span id="cb1-34"><a href="#cb1-34" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-35"><a href="#cb1-35" aria-hidden="true" tabindex="-1"></a>    <span class="co">-- | Rule: HeadExpr-PatSyn</span></span>
-<span id="cb1-36"><a href="#cb1-36" aria-hidden="true" tabindex="-1"></a>    <span class="dt">PatSynRes</span> _ pst <span class="ot">-&gt;</span> <span class="fu">pure</span> (fromPatSynType pst)</span>
-<span id="cb1-37"><a href="#cb1-37" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-38"><a href="#cb1-38" aria-hidden="true" tabindex="-1"></a><span class="co">-- | Rule: HeadExpr-Infer</span></span>
-<span id="cb1-39"><a href="#cb1-39" aria-hidden="true" tabindex="-1"></a>tcHeadExpr gamma h<span class="op">@</span>(<span class="dt">HTerm</span> expr) <span class="ot">=</span> <span class="kw">do</span></span>
-<span id="cb1-40"><a href="#cb1-40" aria-hidden="true" tabindex="-1"></a>  rho <span class="ot">&lt;-</span> tcInferRho_ (gammaTcLevel gamma) (tcExpr gamma expr)</span>
-<span id="cb1-41"><a href="#cb1-41" aria-hidden="true" tabindex="-1"></a>  <span class="fu">pure</span> (rhoToSigma rho)</span>
-<span id="cb1-42"><a href="#cb1-42" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-43"><a href="#cb1-43" aria-hidden="true" tabindex="-1"></a>tcHeadExpr _ <span class="dt">HWildCard</span></span>
-<span id="cb1-44"><a href="#cb1-44" aria-hidden="true" tabindex="-1"></a>  <span class="ot">=</span> pprPanic <span class="st">&quot;tcHeadExpr&quot;</span> (pretty <span class="st">&quot;Holes are not supported yet!&quot;</span>)</span></code></pre></div>
-<p>Typechecking functions naturally form a mutual recursion, for example, in this case <code>tcHeadExpr</code> forms a mutual recursion with <code>tcExpr</code>, so as expected, our solution should handle it with ease. After all, these recursions are the basis of our derivations! Okay, now that we have that out of the way, we can get back to the problem.</p>
-<h2 data-number="4" id="defining-the-api"><span class="header-section-number">4</span> Defining the API</h2>
-<p>At the call-site, we want to capture:</p>
-<ul>
-<li>The name of the rule</li>
-<li>What the rule’s metavariables were instantiated to at this specific invocation.</li>
-<li>The node’s children</li>
-</ul>
-<h3 data-number="4.1" id="challenges"><span class="header-section-number">4.1</span> Challenges</h3>
-<ol type="1">
-<li><p>First challenge: We don’t have all the instantiations of our metavariables at the time of calling, we will learn some of them when the node has finished typechecking. Because of this, we can’t just pass everything as a list. We need a closure, which given the result of the typechecking function, will evaluate to a list containing al the metavariables and their instantiations.</p></li>
-<li><p>Second challenge: We want the rules to contain both the name of the metavariable, and its value. But remember that these are not always the same.
-We will have to store <code>Sigma</code>, <code>Gamma</code>, <code>Delta</code>, <code>Rho</code>, <code>TyVar</code>, <code>SkolTyVar</code>, and <code>Head</code>. There are many design decisions here, but we are going to go with the simplest one: use their pretty instance.</p></li>
-<li><p>Third challenge: The “return type” of some of our judgements is not a single entity, but rather, multiple ones. Take the expression instantiation judgement as an example:</p>
-<img src="/images/iexpr-judge-sig.svg" alt="IExpr judgement signature">
-
-<p>This function returns a 4-tuple. Therefore we actually need to make sure that the closure’s type matches the return tyhpe of the body.</p></li>
-</ol>
-<p>Here is the final type:</p>
-<div class="sourceCode" id="cb2"><pre class="sourceCode haskell"><code class="sourceCode haskell"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="ot">withDeriv ::</span> <span class="dt">String</span>                      <span class="co">-- Rule name</span></span>
-<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a>          <span class="ot">-&gt;</span> (a <span class="ot">-&gt;</span> [(<span class="dt">String</span>, <span class="dt">Doc</span> <span class="dt">Text</span>)]) <span class="co">-- Metavariable instantiation pairs</span></span>
-<span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a>          <span class="ot">-&gt;</span> <span class="dt">Tc</span> a                        <span class="co">-- The actual body</span></span>
-<span id="cb2-4"><a href="#cb2-4" aria-hidden="true" tabindex="-1"></a>          <span class="ot">-&gt;</span> <span class="dt">Tc</span> a</span></code></pre></div>
-<p>Let’s look at the call-site of our new <code>withDeriv</code> function at <code>HeadExpr-Ann</code>:</p>
-<div class="sourceCode" id="cb3"><pre class="sourceCode haskell"><code class="sourceCode haskell"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="co">-- | Rule: HeadExpr-Ann</span></span>
-<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a>tcHeadExpr gamma h<span class="op">@</span>(<span class="dt">HAnn</span> expr typ)</span>
-<span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a>  <span class="ot">=</span> withDeriv <span class="st">&quot;HeadExpr-Ann&quot;</span></span>
-<span id="cb3-4"><a href="#cb3-4" aria-hidden="true" tabindex="-1"></a>              (\sigma <span class="ot">-&gt;</span> [(<span class="st">&quot;G&quot;</span>,  pretty gamma)</span>
-<span id="cb3-5"><a href="#cb3-5" aria-hidden="true" tabindex="-1"></a>                         ,(<span class="st">&quot;h&quot;</span>,  pretty h)</span>
-<span id="cb3-6"><a href="#cb3-6" aria-hidden="true" tabindex="-1"></a>                         ,(<span class="st">&quot;sg&quot;</span>, pretty sigma)]) <span class="op">$</span> <span class="kw">do</span></span>
-<span id="cb3-7"><a href="#cb3-7" aria-hidden="true" tabindex="-1"></a>  sigma <span class="ot">&lt;-</span> tcTyp gamma typ (<span class="dt">Check</span> typeSigma)</span>
-<span id="cb3-8"><a href="#cb3-8" aria-hidden="true" tabindex="-1"></a>  tcArg gamma expr sigma</span>
-<span id="cb3-9"><a href="#cb3-9" aria-hidden="true" tabindex="-1"></a>  <span class="fu">pure</span> sigma</span></code></pre></div>
-<p>All you need to do is wrap the RHS of every typechecking-related function with our new <code>withDeriv</code> function. Here are some examples:</p>
-<div class="sourceCode" id="cb4"><pre class="sourceCode haskell"><code class="sourceCode haskell"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="ot">tcHeadExpr ::</span> <span class="dt">Gamma</span> <span class="ot">-&gt;</span> <span class="dt">Head</span> <span class="ot">-&gt;</span> <span class="dt">Tc</span> <span class="dt">Sigma</span></span>
-<span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a>tcHeadExpr gamma h<span class="op">@</span>(<span class="dt">HConLike</span> kp) <span class="ot">=</span> <span class="kw">do</span></span>
-<span id="cb4-3"><a href="#cb4-3" aria-hidden="true" tabindex="-1"></a>  res <span class="ot">&lt;-</span> lookupGammaTc gamma (<span class="dt">GKP</span> kp)</span>
-<span id="cb4-4"><a href="#cb4-4" aria-hidden="true" tabindex="-1"></a>  <span class="kw">case</span> res <span class="kw">of</span></span>
-<span id="cb4-5"><a href="#cb4-5" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb4-6"><a href="#cb4-6" aria-hidden="true" tabindex="-1"></a>    <span class="co">-- | Rule: HeadExpr-DataCon</span></span>
-<span id="cb4-7"><a href="#cb4-7" aria-hidden="true" tabindex="-1"></a>    <span class="dt">DataConRes</span> dct <span class="ot">-&gt;</span> withDeriv <span class="st">&quot;HeadExpr-DataCon&quot;</span></span>
-<span id="cb4-8"><a href="#cb4-8" aria-hidden="true" tabindex="-1"></a>                                (\sigma <span class="ot">-&gt;</span> [(<span class="st">&quot;G&quot;</span>,  pretty gamma)</span>
-<span id="cb4-9"><a href="#cb4-9" aria-hidden="true" tabindex="-1"></a>                                           ,(<span class="st">&quot;h&quot;</span>,  pretty h)</span>
-<span id="cb4-10"><a href="#cb4-10" aria-hidden="true" tabindex="-1"></a>                                           ,(<span class="st">&quot;sg&quot;</span>, pretty sigma)]) <span class="op">$</span></span>
-<span id="cb4-11"><a href="#cb4-11" aria-hidden="true" tabindex="-1"></a>      <span class="fu">pure</span> (fromDataConType dct)</span>
-<span id="cb4-12"><a href="#cb4-12" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb4-13"><a href="#cb4-13" aria-hidden="true" tabindex="-1"></a>    <span class="co">-- | Rule: HeadExpr-PatSyn</span></span>
-<span id="cb4-14"><a href="#cb4-14" aria-hidden="true" tabindex="-1"></a>    <span class="dt">PatSynRes</span> _ pst <span class="ot">-&gt;</span> withDeriv <span class="st">&quot;HeadExpr-PatSyn&quot;</span></span>
-<span id="cb4-15"><a href="#cb4-15" aria-hidden="true" tabindex="-1"></a>                                 (\sigma <span class="ot">-&gt;</span> [(<span class="st">&quot;G&quot;</span>,  pretty gamma)</span>
-<span id="cb4-16"><a href="#cb4-16" aria-hidden="true" tabindex="-1"></a>                                            ,(<span class="st">&quot;h&quot;</span>,  pretty h)</span>
-<span id="cb4-17"><a href="#cb4-17" aria-hidden="true" tabindex="-1"></a>                                            ,(<span class="st">&quot;sg&quot;</span>, pretty sigma)]) <span class="op">$</span></span>
-<span id="cb4-18"><a href="#cb4-18" aria-hidden="true" tabindex="-1"></a>      <span class="fu">pure</span> (fromPatSynType pst)</span>
-<span id="cb4-19"><a href="#cb4-19" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb4-20"><a href="#cb4-20" aria-hidden="true" tabindex="-1"></a><span class="co">-----------------------------------------------------------------------------</span></span>
-<span id="cb4-21"><a href="#cb4-21" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb4-22"><a href="#cb4-22" aria-hidden="true" tabindex="-1"></a><span class="ot">tcPat ::</span> <span class="dt">Gamma</span> <span class="ot">-&gt;</span> <span class="dt">SigmaEnv</span> <span class="ot">-&gt;</span> <span class="dt">Pat</span> <span class="ot">-&gt;</span> <span class="dt">ExpType</span> <span class="dt">TcSigma</span> <span class="ot">-&gt;</span> <span class="dt">Tc</span> <span class="dt">Delta</span></span>
-<span id="cb4-23"><a href="#cb4-23" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb4-24"><a href="#cb4-24" aria-hidden="true" tabindex="-1"></a><span class="co">-- | Rule: Pat-WildCardCheck</span></span>
-<span id="cb4-25"><a href="#cb4-25" aria-hidden="true" tabindex="-1"></a>tcPat gamma sigs pat<span class="op">@</span><span class="dt">TWildCardT</span> expType<span class="op">@</span>(<span class="dt">Check</span> _)</span>
-<span id="cb4-26"><a href="#cb4-26" aria-hidden="true" tabindex="-1"></a>  <span class="ot">=</span> withDeriv <span class="st">&quot;Pat-WildCardCheck&quot;</span></span>
-<span id="cb4-27"><a href="#cb4-27" aria-hidden="true" tabindex="-1"></a>              (\delta <span class="ot">-&gt;</span> [(<span class="st">&quot;G&quot;</span>,  pretty gamma)</span>
-<span id="cb4-28"><a href="#cb4-28" aria-hidden="true" tabindex="-1"></a>                         ,(<span class="st">&quot;S&quot;</span>,  pretty sigs)</span>
-<span id="cb4-29"><a href="#cb4-29" aria-hidden="true" tabindex="-1"></a>                         ,(<span class="st">&quot;p&quot;</span>,  pretty pat)</span>
-<span id="cb4-30"><a href="#cb4-30" aria-hidden="true" tabindex="-1"></a>                         ,(<span class="st">&quot;:b&quot;</span>, pretty expType)</span>
-<span id="cb4-31"><a href="#cb4-31" aria-hidden="true" tabindex="-1"></a>                         ,(<span class="st">&quot;D&quot;</span>,  pretty delta)]) <span class="op">$</span></span>
-<span id="cb4-32"><a href="#cb4-32" aria-hidden="true" tabindex="-1"></a>  <span class="fu">pure</span> (emptyDeltaAt (gammaTcLevel gamma))</span>
-<span id="cb4-33"><a href="#cb4-33" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb4-34"><a href="#cb4-34" aria-hidden="true" tabindex="-1"></a>  <span class="co">-----------------------------------------------------------------------------</span></span>
-<span id="cb4-35"><a href="#cb4-35" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb4-36"><a href="#cb4-36" aria-hidden="true" tabindex="-1"></a><span class="ot">tcIExpr ::</span> <span class="dt">Gamma</span></span>
-<span id="cb4-37"><a href="#cb4-37" aria-hidden="true" tabindex="-1"></a>        <span class="ot">-&gt;</span> <span class="dt">Sigma</span></span>
-<span id="cb4-38"><a href="#cb4-38" aria-hidden="true" tabindex="-1"></a>        <span class="ot">-&gt;</span> [<span class="dt">Arg</span>]</span>
-<span id="cb4-39"><a href="#cb4-39" aria-hidden="true" tabindex="-1"></a>        <span class="ot">-&gt;</span> <span class="dt">Tc</span> (<span class="dt">MuSubst</span> <span class="dt">Sigma</span>, [<span class="dt">NonCanCt</span> <span class="dt">Wanted</span>], [(<span class="dt">Expr</span>, <span class="dt">Phi</span>)], <span class="dt">Rho</span>)</span>
-<span id="cb4-40"><a href="#cb4-40" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb4-41"><a href="#cb4-41" aria-hidden="true" tabindex="-1"></a>  <span class="co">-- | Rule: IExpr-SkipSpecified</span></span>
-<span id="cb4-42"><a href="#cb4-42" aria-hidden="true" tabindex="-1"></a>tcIExpr gamma sg<span class="op">@</span>(<span class="dt">SpecifiedS</span> (alpha, kappa) sigma) args<span class="op">@</span>(<span class="dt">InvisArg</span> <span class="dt">TWildCardT</span> <span class="op">:</span> as)</span>
-<span id="cb4-43"><a href="#cb4-43" aria-hidden="true" tabindex="-1"></a>  <span class="ot">=</span> withDeriv <span class="st">&quot;IExpr-SkipSpecified&quot;</span></span>
-<span id="cb4-44"><a href="#cb4-44" aria-hidden="true" tabindex="-1"></a>               (\(theta, qs, ePairs, rho_r) <span class="ot">-&gt;</span> [(<span class="st">&quot;G&quot;</span>,      pretty gamma)</span>
-<span id="cb4-45"><a href="#cb4-45" aria-hidden="true" tabindex="-1"></a>                                               ,(<span class="st">&quot;sg&quot;</span>,     pretty sg)</span>
-<span id="cb4-46"><a href="#cb4-46" aria-hidden="true" tabindex="-1"></a>                                               ,(<span class="st">&quot;args&quot;</span>,   pretty args)</span>
-<span id="cb4-47"><a href="#cb4-47" aria-hidden="true" tabindex="-1"></a>                                               ,(<span class="st">&quot;btheta&quot;</span>, pretty theta)</span>
-<span id="cb4-48"><a href="#cb4-48" aria-hidden="true" tabindex="-1"></a>                                               ,(<span class="st">&quot;Qs&quot;</span>,     pretty qs)</span>
-<span id="cb4-49"><a href="#cb4-49" aria-hidden="true" tabindex="-1"></a>                                               ,(<span class="st">&quot;ephs&quot;</span>,   pretty ePairs)</span>
-<span id="cb4-50"><a href="#cb4-50" aria-hidden="true" tabindex="-1"></a>                                               ,(<span class="st">&quot;rhor&quot;</span>,   pretty rho_r)]) <span class="op">$</span> <span class="kw">do</span></span>
-<span id="cb4-51"><a href="#cb4-51" aria-hidden="true" tabindex="-1"></a>      mu <span class="ot">&lt;-</span> newMuVar kappa</span>
-<span id="cb4-52"><a href="#cb4-52" aria-hidden="true" tabindex="-1"></a>      tcIExpr gamma (appTvSubstTau (mkTvSubst [(alpha, muTyVarT mu)]) sigma) as</span></code></pre></div>
-<h2 data-number="5" id="defining-withderiv"><span class="header-section-number">5</span> Defining <code>withDeriv</code></h2>
-<p>Let’s actually define <code>withDeriv</code> now</p>
-<h3 data-number="5.1" id="required-data-types"><span class="header-section-number">5.1</span> Required data types</h3>
-<p>First we need to decide what a node is. I propose that we capture get at the call-site plus a unique id for the node, and a list of its children.</p>
-<div class="sourceCode" id="cb5"><pre class="sourceCode haskell"><code class="sourceCode haskell"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="kw">newtype</span> <span class="dt">DerivId</span> <span class="ot">=</span> <span class="dt">MkDerivId</span> {<span class="ot"> unDerivId ::</span> <span class="dt">Int</span> }</span>
-<span id="cb5-2"><a href="#cb5-2" aria-hidden="true" tabindex="-1"></a>  <span class="kw">deriving</span> (<span class="dt">Eq</span>, <span class="dt">Ord</span>, <span class="dt">Show</span>, <span class="dt">Num</span>)</span>
-<span id="cb5-3"><a href="#cb5-3" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb5-4"><a href="#cb5-4" aria-hidden="true" tabindex="-1"></a><span class="kw">data</span> <span class="dt">DerivNode</span> <span class="ot">=</span></span>
-<span id="cb5-5"><a href="#cb5-5" aria-hidden="true" tabindex="-1"></a>  <span class="dt">MkDerivNode</span></span>
-<span id="cb5-6"><a href="#cb5-6" aria-hidden="true" tabindex="-1"></a>    {<span class="ot"> derivNodeId       ::</span> <span class="dt">DerivId</span></span>
-<span id="cb5-7"><a href="#cb5-7" aria-hidden="true" tabindex="-1"></a>    ,<span class="ot"> derivNodeRule     ::</span> <span class="dt">String</span></span>
-<span id="cb5-8"><a href="#cb5-8" aria-hidden="true" tabindex="-1"></a>    ,<span class="ot"> derivNodeData     ::</span> [(<span class="dt">String</span>, <span class="dt">Doc</span> <span class="dt">Text</span>)]</span>
-<span id="cb5-9"><a href="#cb5-9" aria-hidden="true" tabindex="-1"></a>    ,<span class="ot"> derivNodeChildren ::</span> [<span class="dt">DerivId</span>]</span>
-<span id="cb5-10"><a href="#cb5-10" aria-hidden="true" tabindex="-1"></a>    } <span class="kw">deriving</span> <span class="dt">Show</span></span></code></pre></div>
-<p>For performance purposes, we are going to represent our derivation-tree using Haskell’s <code>IntMap</code>. Then our derivation tree will simply be an <code>IntMap</code> of <code>DerivNode</code>, where:
-<code>lookup x derivationTree = node where derivNodeId node = x</code>.</p>
-<div class="sourceCode" id="cb6"><pre class="sourceCode haskell"><code class="sourceCode haskell"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a><span class="kw">newtype</span> <span class="dt">DerivTree</span> <span class="ot">=</span></span>
-<span id="cb6-2"><a href="#cb6-2" aria-hidden="true" tabindex="-1"></a>  <span class="dt">MkDerivTree</span></span>
-<span id="cb6-3"><a href="#cb6-3" aria-hidden="true" tabindex="-1"></a>    {<span class="ot"> derivTreeNodes  ::</span> <span class="dt">IntMap</span> <span class="dt">DerivNode</span></span>
-<span id="cb6-4"><a href="#cb6-4" aria-hidden="true" tabindex="-1"></a>    }</span></code></pre></div>
-<p>We will use the unique id to capture the execution order too. Therefore, the root’s <code>derivNodeId</code> will be 0.</p>
-<h3 data-number="5.2" id="sketching-the-definition-of-withderiv"><span class="header-section-number">5.2</span> Sketching the definition of withDeriv</h3>
-<p>The goal is to build a node and put it inside the derivation tree. Remember that the body that we pass to <code>withDeriv</code> may itself use <code>withDeriv</code>. It should also assign the right derivation ID to its node. Which means it should be aware of the previous one. The most convenient way to do this is by an effectful computation. Our <code>Env</code> should record the last <code>DerivID</code>, and each time we create a new <code>DerivId</code>, we need to update it. <code>withDeriv</code> should also collect the <code>DerivId</code> of the node’s immediate children. We can achieve both of these goals by using an <code>IORef</code>, or in this case, <code>TcRef</code>.</p>
-<p>For the <code>TcRef</code> that holds the last <code>DerivId</code>, we just need to read its current value, bump it, put the bumped value inside <code>TcRef</code>, and return the value before we bumped it. We also need to add the new <code>DerivId</code> to the <code>TcRef</code> holding the children. After all, the node we are recording is the immediate children of its enclosing <code>withDeriv</code>. For the <code>TcRef</code> that holds the children, we need to read the current value, run the body with a new <code>TcRef</code> that’s filled with the empty list, and then, read the new <code>TcRef</code> holding this node’s children. There we go! We can construct our node!</p>
-<h3 data-number="5.3" id="the-environment"><span class="header-section-number">5.3</span> The environment</h3>
-<p>One of our assumptions was that we always have an <code>Env</code> datatype available to us, so it makes sense to add our <code>DerivTreeData</code> datatype to it. Let’s do that.</p>
-<div class="sourceCode" id="cb7"><pre class="sourceCode haskell"><code class="sourceCode haskell"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a><span class="kw">data</span> <span class="dt">Env</span> <span class="ot">=</span></span>
-<span id="cb7-2"><a href="#cb7-2" aria-hidden="true" tabindex="-1"></a>  <span class="dt">MkEnv</span></span>
-<span id="cb7-3"><a href="#cb7-3" aria-hidden="true" tabindex="-1"></a>    {<span class="ot"> envLastUnique    ::</span> <span class="dt">TcRef</span> <span class="dt">Unique</span></span>
-<span id="cb7-4"><a href="#cb7-4" aria-hidden="true" tabindex="-1"></a>    ,<span class="ot"> envWantedCts     ::</span> <span class="dt">TcRef</span> <span class="dt">WantedCts</span></span>
-<span id="cb7-5"><a href="#cb7-5" aria-hidden="true" tabindex="-1"></a>    ,<span class="ot"> envLangExts      ::</span> [<span class="dt">LangExt</span>]</span>
-<span id="cb7-6"><a href="#cb7-6" aria-hidden="true" tabindex="-1"></a>    ,<span class="ot"> envDerivTreeData ::</span> <span class="dt">DerivTreeData</span> <span class="co">-- NEW FIELD</span></span>
-<span id="cb7-7"><a href="#cb7-7" aria-hidden="true" tabindex="-1"></a>    }</span>
-<span id="cb7-8"><a href="#cb7-8" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb7-9"><a href="#cb7-9" aria-hidden="true" tabindex="-1"></a><span class="kw">data</span> <span class="dt">DerivTreeData</span> <span class="ot">=</span></span>
-<span id="cb7-10"><a href="#cb7-10" aria-hidden="true" tabindex="-1"></a>  <span class="dt">MkDerivTreeData</span></span>
-<span id="cb7-11"><a href="#cb7-11" aria-hidden="true" tabindex="-1"></a>    {<span class="ot"> derivTreeDataDerivTree     ::</span> <span class="dt">TcRef</span> <span class="dt">DerivTree</span></span>
-<span id="cb7-12"><a href="#cb7-12" aria-hidden="true" tabindex="-1"></a>    ,<span class="ot"> derivTreeDataLastDerivId   ::</span> <span class="dt">TcRef</span> <span class="dt">DerivId</span>   <span class="co">-- Holds the last DerivId</span></span>
-<span id="cb7-13"><a href="#cb7-13" aria-hidden="true" tabindex="-1"></a>    ,<span class="ot"> derivTreeDataDerivChildren ::</span> <span class="dt">TcRef</span> [<span class="dt">DerivId</span>] <span class="co">-- Holds the children of the last invocation of withDeriv</span></span>
-<span id="cb7-14"><a href="#cb7-14" aria-hidden="true" tabindex="-1"></a>    }</span>
-<span id="cb7-15"><a href="#cb7-15" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb7-16"><a href="#cb7-16" aria-hidden="true" tabindex="-1"></a><span class="ot">getDerivTreeData ::</span> <span class="dt">Tc</span> <span class="dt">DerivTreeData</span></span>
-<span id="cb7-17"><a href="#cb7-17" aria-hidden="true" tabindex="-1"></a>getDerivTreeData <span class="ot">=</span> envDerivTreeData <span class="op">&lt;$&gt;</span> getEnv</span></code></pre></div>
-<p>The <code>envDerivTreeData</code> field is the only one we care about.</p>
-<h3 data-number="5.4" id="creating-new-derivids-for-our-nodes"><span class="header-section-number">5.4</span> Creating new DerivIds for our nodes</h3>
-<p>Here is the function that gives us the new <code>DerivId</code>, and adds it to the children of the enclosing <code>withDeriv</code>:</p>
-<div class="sourceCode" id="cb8"><pre class="sourceCode haskell"><code class="sourceCode haskell"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a><span class="ot">newDerivChildId ::</span> <span class="dt">Tc</span> <span class="dt">DerivId</span></span>
-<span id="cb8-2"><a href="#cb8-2" aria-hidden="true" tabindex="-1"></a>newDerivChildId <span class="ot">=</span> <span class="kw">do</span></span>
-<span id="cb8-3"><a href="#cb8-3" aria-hidden="true" tabindex="-1"></a>  (<span class="dt">MkDerivTreeData</span> { derivTreeDataLastDerivId   <span class="ot">=</span> lastId_ref</span>
-<span id="cb8-4"><a href="#cb8-4" aria-hidden="true" tabindex="-1"></a>                   , derivTreeDataDerivChildren <span class="ot">=</span> parent_ref }) <span class="ot">&lt;-</span> getDerivTreeData</span>
-<span id="cb8-5"><a href="#cb8-5" aria-hidden="true" tabindex="-1"></a>  derivId <span class="ot">&lt;-</span> nextDerivId lastId_ref</span>
-<span id="cb8-6"><a href="#cb8-6" aria-hidden="true" tabindex="-1"></a>  modifyTcRef parent_ref (derivId <span class="op">:</span>)</span>
-<span id="cb8-7"><a href="#cb8-7" aria-hidden="true" tabindex="-1"></a>  <span class="fu">return</span> derivId</span>
-<span id="cb8-8"><a href="#cb8-8" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb8-9"><a href="#cb8-9" aria-hidden="true" tabindex="-1"></a><span class="ot">nextDerivId ::</span> <span class="dt">TcRef</span> <span class="dt">DerivId</span> <span class="ot">-&gt;</span> <span class="dt">Tc</span> <span class="dt">DerivId</span></span>
-<span id="cb8-10"><a href="#cb8-10" aria-hidden="true" tabindex="-1"></a>nextDerivId ref <span class="ot">=</span> <span class="kw">do</span></span>
-<span id="cb8-11"><a href="#cb8-11" aria-hidden="true" tabindex="-1"></a>  i <span class="ot">&lt;-</span> readTcRef ref</span>
-<span id="cb8-12"><a href="#cb8-12" aria-hidden="true" tabindex="-1"></a>  modifyTcRef ref (<span class="op">+</span> <span class="dv">1</span>)</span>
-<span id="cb8-13"><a href="#cb8-13" aria-hidden="true" tabindex="-1"></a>  <span class="fu">pure</span> i</span></code></pre></div>
-<h3 data-number="5.5" id="putting-the-node-inside-the-derivationtree"><span class="header-section-number">5.5</span> Putting the node inside the DerivationTree</h3>
-<div class="sourceCode" id="cb9"><pre class="sourceCode haskell"><code class="sourceCode haskell"><span id="cb9-1"><a href="#cb9-1" aria-hidden="true" tabindex="-1"></a><span class="ot">insertDerivNode ::</span> <span class="dt">DerivNode</span> <span class="ot">-&gt;</span> <span class="dt">DerivTree</span> <span class="ot">-&gt;</span> <span class="dt">DerivTree</span></span>
-<span id="cb9-2"><a href="#cb9-2" aria-hidden="true" tabindex="-1"></a>insertDerivNode node (<span class="dt">MkDerivTree</span> i_map)</span>
-<span id="cb9-3"><a href="#cb9-3" aria-hidden="true" tabindex="-1"></a>  <span class="ot">=</span> <span class="dt">MkDerivTree</span> (I.insert (unDerivId <span class="op">.</span> derivNodeId <span class="op">$</span> node) node i_map)</span>
-<span id="cb9-4"><a href="#cb9-4" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb9-5"><a href="#cb9-5" aria-hidden="true" tabindex="-1"></a><span class="ot">emitDeriv ::</span> <span class="dt">DerivNode</span> <span class="ot">-&gt;</span> <span class="dt">Tc</span> ()</span>
-<span id="cb9-6"><a href="#cb9-6" aria-hidden="true" tabindex="-1"></a>emitDeriv node <span class="ot">=</span> <span class="kw">do</span></span>
-<span id="cb9-7"><a href="#cb9-7" aria-hidden="true" tabindex="-1"></a>  dt_ref <span class="ot">&lt;-</span> derivTreeDataDerivTree <span class="op">&lt;$&gt;</span> getDerivTreeData</span>
-<span id="cb9-8"><a href="#cb9-8" aria-hidden="true" tabindex="-1"></a>  modifyTcRef dt_ref (insertDerivNode node)</span></code></pre></div>
-<h3 data-number="5.6" id="putting-it-all-together"><span class="header-section-number">5.6</span> Putting it all together</h3>
-<div class="sourceCode" id="cb10"><pre class="sourceCode haskell"><code class="sourceCode haskell"><span id="cb10-1"><a href="#cb10-1" aria-hidden="true" tabindex="-1"></a><span class="ot">withDeriv ::</span> <span class="dt">String</span>                      <span class="co">-- Rule name</span></span>
-<span id="cb10-2"><a href="#cb10-2" aria-hidden="true" tabindex="-1"></a>          <span class="ot">-&gt;</span> (a <span class="ot">-&gt;</span> [(<span class="dt">String</span>, <span class="dt">Doc</span> <span class="dt">Text</span>)]) <span class="co">-- Metavariable and instantiation pairs</span></span>
-<span id="cb10-3"><a href="#cb10-3" aria-hidden="true" tabindex="-1"></a>          <span class="ot">-&gt;</span> <span class="dt">Tc</span> a                        <span class="co">-- The actual body</span></span>
-<span id="cb10-4"><a href="#cb10-4" aria-hidden="true" tabindex="-1"></a>          <span class="ot">-&gt;</span> <span class="dt">Tc</span> a</span>
-<span id="cb10-5"><a href="#cb10-5" aria-hidden="true" tabindex="-1"></a>withDeriv ruleName pprFunction thing_inside <span class="ot">=</span> <span class="kw">do</span></span>
-<span id="cb10-6"><a href="#cb10-6" aria-hidden="true" tabindex="-1"></a>  derivId <span class="ot">&lt;-</span> newDerivChildId</span>
-<span id="cb10-7"><a href="#cb10-7" aria-hidden="true" tabindex="-1"></a>  children_ref <span class="ot">&lt;-</span> newTcRef []</span>
-<span id="cb10-8"><a href="#cb10-8" aria-hidden="true" tabindex="-1"></a>  res <span class="ot">&lt;-</span> updEnv (\env <span class="ot">-&gt;</span></span>
-<span id="cb10-9"><a href="#cb10-9" aria-hidden="true" tabindex="-1"></a>    env { envDerivTreeData <span class="ot">=</span></span>
-<span id="cb10-10"><a href="#cb10-10" aria-hidden="true" tabindex="-1"></a>          (envDerivTreeData env) { derivTreeDataDerivChildren <span class="ot">=</span> children_ref } }) thing_inside</span>
-<span id="cb10-11"><a href="#cb10-11" aria-hidden="true" tabindex="-1"></a>  children <span class="ot">&lt;-</span> readTcRef children_ref</span>
-<span id="cb10-12"><a href="#cb10-12" aria-hidden="true" tabindex="-1"></a>  <span class="kw">let</span> nodeData  <span class="ot">=</span> pprFunction res</span>
-<span id="cb10-13"><a href="#cb10-13" aria-hidden="true" tabindex="-1"></a>      derivNode <span class="ot">=</span> <span class="dt">MkDerivNode</span> { derivNodeId       <span class="ot">=</span> derivId</span>
-<span id="cb10-14"><a href="#cb10-14" aria-hidden="true" tabindex="-1"></a>                              , derivNodeRule     <span class="ot">=</span> ruleName</span>
-<span id="cb10-15"><a href="#cb10-15" aria-hidden="true" tabindex="-1"></a>                              , derivNodeData     <span class="ot">=</span> nodeData</span>
-<span id="cb10-16"><a href="#cb10-16" aria-hidden="true" tabindex="-1"></a>                              , derivNodeChildren <span class="ot">=</span> children }</span>
-<span id="cb10-17"><a href="#cb10-17" aria-hidden="true" tabindex="-1"></a>  emitDeriv derivNode</span>
-<span id="cb10-18"><a href="#cb10-18" aria-hidden="true" tabindex="-1"></a>  <span class="fu">pure</span> res</span></code></pre></div>
-<h2 data-number="6" id="can-we-improve-our-solution"><span class="header-section-number">6</span> Can we improve our solution?</h2>
-<p>Of course! For the sake of simplicity, we put the data we needed in our <code>Tc</code> monad, but we could very well extract the operations we need into a new monad-transformer – or if you are feeling fancy, an effect – that handles these operations, and by doing so simplifies our Typechecking monad.</p>
-<h2 data-number="7" id="further-use-cases"><span class="header-section-number">7</span> Further use cases</h2>
-<p>Interestingly enough, using this we can get a list of the exact unification variables that were introduced by each node, which would lend us a hand when looking at those ginormous trace files. But that’s because we generate the unification variable by incrementing the previous one i.e, they are generated monotonically.</p>
-<h2 data-number="8" id="next-part"><span class="header-section-number">8</span> Next part</h2>
-<p>In the next part we’ll make sure our <code>withDeriv</code> function can handle typechecking failures and even assertion failures! We will use a structure that would let us zonk the tree, so that we get rid of the unification variables that were unified by the solver.</p>]]></summary>
 </entry>
 
 </feed>
