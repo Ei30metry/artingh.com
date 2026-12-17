@@ -15,4 +15,4 @@ For the past 23 months, together with Simon and [[https://richarde.dev][Richard 
 on formalizing GHC's typechecker. Our work has already been influential in GHC's development, and we've found many [["https://gitlab.haskell.org/ghc/ghc/-/issues/?sort=created_date&state=opened&author_username=Ei30metry&first_page_size=20"][bugs]], and
 [[https://github.com/ghc-proposals/ghc-proposals/discussions/663][opportunities for improvement]] because of it!
 
-Other things I'm interested in include, but are not limited to Emacs, math, logic, philosophy, Scheme, Racket, Agda, Idris2, and Lean4.
+Other things I'm interested in include, but are not limited to [[https://www.gnu.org/software/emacs/][Emacs]], math, logic, philosophy, [[https://www.scheme.org/][Scheme]], [[https://racket-lang.org/][Racket]], [[https://wiki.portal.chalmers.se/agda/pmwiki.php][Agda]], [[https://idris-lang.org/Idris2/][Idris2]], and [[https://lean-lang.org/][Lean4]].

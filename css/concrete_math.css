@@ -7,4 +7,9 @@
     font-weight: normal;
     font-style: normal;
 
+    /* Override the font's built-in vertical metrics so text selection
+       highlights are one line tall (the built-in values are far too large). */
+    ascent-override: 90%;
+    descent-override: 25%;
+    line-gap-override: 0%;
 }

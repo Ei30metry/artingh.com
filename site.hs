@@ -10,6 +10,7 @@ import Text.Pandoc.Walk
 import Text.Regex
 import Control.Monad.Error.Class
 import Data.Maybe (isJust)
+import Text.Pandoc.Builder (setMeta)
 
 main :: IO ()
 main = hakyllWith config $ do
@@ -17,6 +18,8 @@ main = hakyllWith config $ do
   match "documents/*"  $ route idRoute >> compile copyFileCompiler
   match "fonts/*"      $ route idRoute >> compile copyFileCompiler
   match "css/*"        $ route idRoute >> compile compressCssCompiler
+  match "csl/*.csl"    $ compile cslCompiler
+  match "bib/*.bib"    $ compile biblioCompiler
 
   tags <- buildTags "posts/*.org" (fromCapture "tags/*")
 
@@ -47,15 +50,23 @@ main = hakyllWith config $ do
     compile $ do
       ident <- getUnderlying
       toc   <- getMetadataField ident "toc"
-      doc   <- getResourceBody >>= readPandocWith defaultHakyllReaderOptions
+
+      csl  <- load "csl/acm-sig-proceedings.csl"
+      bib  <- load "bib/references.bib"
+      doc0 <- getResourceBody >>= readPandocWith citeReaderOptions
+      doc  <- processPandocBiblio csl bib
+                (fmap (setMeta "link-citations" True) doc0)
+
       tocItem <- case toc of
         Nothing -> makeItem ""
         Just _  -> either (throwError . (: []) . show)
                           (\o -> pure (writePandocWith o doc))
                           tocWriterOptions
       _ <- saveSnapshot "toc" tocItem
+
       let bodyOpts = myWriterOptions { writerNumberSections = isJust toc }
           body     = fmap demoteHeaders (writePandocWith bodyOpts doc)
+
       pure body
         >>= saveSnapshot "content"
         >>= loadAndApplyTemplate "templates/post.html" (postCtxWithTags tags)
@@ -94,7 +105,7 @@ main = hakyllWith config $ do
     route idRoute
     compile $ do
       posts <- recentFirst =<< loadAll "posts/*.org"
-      let indexCtx = listField "posts" postCtx (pure posts) <>
+      let indexCtx = listField "posts" (postCtxWithTags tags) (pure posts) <>
                      defaultContext
       getResourceBody
         >>= applyAsTemplate indexCtx
@@ -150,6 +161,12 @@ cleanRoute = customRoute createIndexRoute
 
 myWriterOptions :: WriterOptions
 myWriterOptions = defaultHakyllWriterOptions { writerHTMLMathMethod = MathJax "" }
+
+-- Reader options with citation parsing switched on.
+citeReaderOptions :: ReaderOptions
+citeReaderOptions = defaultHakyllReaderOptions
+  { readerExtensions =
+      enableExtension Ext_citations (readerExtensions defaultHakyllReaderOptions) }
 
 config :: Configuration
 config

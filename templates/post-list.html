@@ -1,14 +1,13 @@
-<div class="feed-subscribe">
-    <p>Feeds: <a href="/atom.xml">Atom</a> | <a href="/feed.xml">RSS</a></p>
-</div>
-
-<ul>
+<ul class="post-list">
     $for(posts)$
-        <li>
-            <a href="$url$">$title$</a> - $date$
-            $if(tags)$
-                <span class="post-tags">[$tags$]</span>
-            $endif$
+        <li class="post-list-item">
+            <a class="post-list-title" href="$url$">$title$</a>
+            <div class="post-list-meta">
+                <time>$date$</time>
+                $if(tags)$
+                    <span class="post-tags">$tags$</span>
+                $endif$
+            </div>
         </li>
     $endfor$
 </ul>

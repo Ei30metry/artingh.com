@@ -78,9 +78,41 @@ body {
     width: 100%;
 }
 
-.sourceCode {
-    font-family: 'jetbrains_mono';
+/* ---- Code ---- */
+pre,
+code {
+    font-family: 'jetbrains_mono', monospace;
+}
+
+/* Inline code */
+:not(pre) > code {
     font-size: 0.95em;
+}
+
+/* Code blocks: dim box that scrolls sideways instead of overflowing the column.
+   Highlighted blocks are wrapped in div.sourceCode, which is the element that
+   scrolls, so the box goes on the div. Plain <pre> blocks get the box directly. */
+pre,
+div.sourceCode {
+    background-color: #f5f5f5;
+    border: 0.1rem solid #e0e0e0;
+    padding: 1rem 1.4rem;
+    margin: 1.5rem 0;
+    overflow-x: auto;
+    font-size: 1.4rem;
+}
+
+/* ...and the pre inside the div is just plain text, no second box */
+div.sourceCode pre {
+    background: none;
+    border: 0;
+    padding: 0;
+    margin: 0;
+    overflow: visible;
+}
+
+pre code {
+    font-size: inherit;
 }
 
 nav {
@@ -229,12 +261,14 @@ article .header {
   }
 }
 
+/* ---- TOC sidebar ---- */
 .toc-sidebar {
   font-size: 1.3rem;
   line-height: 1.4;
   margin-bottom: 2rem;
 }
 
+/* "Contents" label: same gray italic as the post's "Posted on" line */
 .toc-sidebar strong {
   display: block;
   margin-bottom: 0.8rem;
@@ -244,6 +278,7 @@ article .header {
   color: #555;
 }
 
+/* The list: no bullets, thick black rule on the left like the header/footer */
 .toc-sidebar ul {
   list-style: none;
   margin: 0;
@@ -255,6 +290,7 @@ article .header {
   padding-left: 1.2rem;
 }
 
+/* Sub-sections are indented a little */
 .toc-sidebar ul ul {
   padding-left: 1.2rem;
 }
@@ -263,6 +299,7 @@ article .header {
   margin: 0.5rem 0;
 }
 
+/* Links: quiet gray, blue on hover */
 .toc-sidebar a {
   color: #555;
   text-decoration: none;
@@ -272,6 +309,11 @@ article .header {
   color: #2467d0;
 }
 
+.toc-sidebar a:hover .toc-section-number {
+  color: #2467d0;
+}
+
+/* TOC numbers: their own column, so wrapped lines line up under the title text */
 .toc-sidebar a {
   display: block;
   padding-left: 2.8rem;
@@ -286,19 +328,139 @@ article .header {
   font-variant-numeric: tabular-nums;
 }
 
+/* Heading numbers in the post body: light gray, a bit of space after */
 .header-section-number {
   color: #999;
   margin-right: 0.6rem;
 }
 
+/* Jumping to a heading or reference: don't hide it under the fixed header */
+html {
+  scroll-padding-top: 10rem;
+}
+
+/* ---- Citations & bibliography ---- */
+.citation a {
+  text-decoration: none;
+}
+
+div.csl-entry {
+  margin: 0.8rem 0;
+}
+
+/* Reference you just jumped to from a citation */
+div.csl-entry:target {
+  background-color: #fff3b0;
+}
+
+/* Author-year styles: hanging indent */
+.hanging-indent div.csl-entry {
+  margin-left: 2rem;
+  text-indent: -2rem;
+}
+
+/* Numbered styles (IEEE etc.): number in its own column */
+div.csl-left-margin {
+  min-width: 3rem;
+  float: left;
+}
+
+div.csl-right-inline {
+  margin-left: 3rem;
+}
+
+/* Wide screens: hang the TOC in the left margin, sticky while scrolling. */
 @media (min-width: 1100px) {
   .toc-sidebar {
     float: left;
     position: sticky;
-    top: 10rem;
+    top: 10rem;                      /* clears your fixed header */
     width: 20rem;
-    margin: 0 0 0 -23rem;
+    margin: 0 0 0 -23rem;            /* 20rem wide + 3rem gap, pulled out left */
     max-height: calc(100vh - 12rem);
     overflow-y: auto;
   }
+}
+
+
+/* ---- Homepage post list ---- */
+.home-posts {
+  clear: both;
+  margin-top: 1.5rem;
+}
+
+.home-posts-heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1.5rem;
+  margin-bottom: 1rem;
+}
+
+.home-posts-heading h2 {
+  margin: 0;
+}
+
+.feed-subscribe {
+  margin: 0;
+  color: #777;
+  font-size: 1.3rem;
+  white-space: nowrap;
+}
+
+.post-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.post-list-item {
+  padding: 1rem 0;
+  border-bottom: 0.1rem solid #e0e0e0;
+}
+
+.post-list-item:first-child {
+  border-top: 0.1rem solid #e0e0e0;
+}
+
+.post-list-title {
+  font-size: 1.8rem;
+  font-weight: bold;
+  text-decoration: none;
+}
+
+.post-list-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem 1rem;
+  margin-top: 0.2rem;
+  color: #777;
+  font-size: 1.3rem;
+}
+
+.post-tags {
+  color: #777;
+}
+
+
+/* ---- Archive tag links ---- */
+.archive-header .tag-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+}
+
+.archive-header .tag-list a {
+  display: inline-block;
+  padding: 0.15rem 0.7rem;
+  border: 0.1rem solid #e0e0e0;
+  border-radius: 0.4rem;
+  color: #555;
+  font-size: 1.4rem;
+  text-decoration: none;
+}
+
+.archive-header .tag-list a:hover {
+  border-color: #2467d0;
+  color: #2467d0;
 }

@@ -2,7 +2,7 @@
 author: Artin Ghasivand
 title: Productive doom scrolling
 date: 2026-12-15
-tags: reflection, AI, HTC, haskell
+tags: reflection, AI, HTC, Haskell
 ---
 
 I want to admit something I'm not proud of: Parts of [[https://gitlab.haskell.org/Ei30metry/haskell/-/tree/wip/pat-con-check-givens?ref_type=heads][HTC]] were written with the help of LLMs. The reason I'm not proud of it has to do with the quality, and the feeling I had while writing them. The parts in question are hviz (the web app), htc-server, and hbuild, the build system. I've been using LLMs ever since GPT4, but as a glorified search engine and nothing more. Nowadays they can do a lot more than that, and that's the biggest problem of them all. The parts I listed were edited and pasted in the codebase by me, not agents. I bought a Claude subscription last month, gave agentic coding a try, and it felt ... well, terrible. I couldn't do it. I used [[https://github.com/manzaltu/claude-code-ide.el][claude-code-ide]] to get a taste of agentic programming, so I was in my happy place while doing it: Using Emacs and Ediff. But it still didn't feel right.

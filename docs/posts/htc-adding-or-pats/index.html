@@ -1,0 +1,322 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta http-equiv="x-ua-compatible" content="ie=edge">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+
+    <title>Artin - Adding OrPatterns to HTC</title>
+
+    <link rel="stylesheet" href="../../css/default.css" />
+    <script src="https://polyfill.io/v3/polyfill.min.js?features=es6"></script>
+
+    <link rel="alternate" type="application/atom+xml" title="Atom Feed" href="../../atom.xml" />
+    <link rel="alternate" type="application/rss+xml" title="RSS Feed" href="../../feed.xml" />
+
+    <script>
+      window.MathJax = {
+        tex: {
+          inlineMath: [['\\(', '\\)']],
+          displayMath: [['\\[', '\\]']],
+          processEscapes: true
+        }
+      };
+    </script>
+
+    <script id="MathJax-script" async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js">
+    </script>
+  </head>
+
+  <body>
+    <header>
+      <div class="header-contents">
+        <div class="logo">
+          <a href="../../">Artin Ghasivand</a>
+        </div>
+
+        <nav>
+          <a href="../../">Home</a>
+          <a href="../../works.html">Works</a>
+          <a href="../../misc.html">Misc</a>
+          <a href="../../archive.html">Archive</a>
+          <a href="../../about.html">About</a>
+          <a href="../../contact.html">Contact</a>
+        </nav>
+      </div>
+    </header>
+
+    <main role="main">
+      <h1>Adding OrPatterns to HTC</h1>
+      <div class="post-layout has-toc">
+  
+  <aside class="toc-sidebar">
+    <strong>Contents</strong>
+    <ul>
+<li><a href="#introduction-to-orpatterns" id="toc-introduction-to-orpatterns"><span class="toc-section-number">1</span> Introduction to OrPatterns</a></li>
+<li><a href="#plan-for-adding-orpatterns-to-htc" id="toc-plan-for-adding-orpatterns-to-htc"><span class="toc-section-number">2</span> Plan for adding OrPatterns to HTC</a></li>
+<li><a href="#add-or-patterns-to-the-ott-grammar" id="toc-add-or-patterns-to-the-ott-grammar"><span class="toc-section-number">3</span> Add or-patterns to the ott grammar</a></li>
+<li><a href="#add-or-patterns-to-the-syntax-figure-of-the-paper" id="toc-add-or-patterns-to-the-syntax-figure-of-the-paper"><span class="toc-section-number">4</span> Add or-patterns to the syntax figure of the paper</a></li>
+<li><a href="#add-or-patterns-to-the-term-datatype-our-ast" id="toc-add-or-patterns-to-the-term-datatype-our-ast"><span class="toc-section-number">5</span> Add or-patterns to the <code>Term</code> datatype (our AST)</a></li>
+<li><a href="#update-the-fv-function-to-support-or-patterns" id="toc-update-the-fv-function-to-support-or-patterns"><span class="toc-section-number">6</span> Update the <code>fv</code> function to support or-patterns</a></li>
+<li><a href="#add-a-new-inference-rule-to-our-pattern-judgement--pat" id="toc-add-a-new-inference-rule-to-our-pattern-judgement--pat"><span class="toc-section-number">7</span> Add a new inference rule to our pattern judgement: |-pat</a></li>
+<li><a href="#add-a-new-equation-to-the-implementation-of--pat-the-tcpat-function" id="toc-add-a-new-equation-to-the-implementation-of--pat-the-tcpat-function"><span class="toc-section-number">8</span> Add a new equation to the implementation of |-pat, the <code>tcPat</code> function</a></li>
+<li><a href="#conclusion" id="toc-conclusion"><span class="toc-section-number">9</span> Conclusion</a></li>
+<li><a href="#references" id="toc-references">References</a></li>
+</ul>
+  </aside>
+  
+  <article>
+    <section class="header">
+      <div class="info">
+          Posted on 2026-01-02
+          
+              by Artin Ghasivand
+          
+      </div>
+      <div class="info">
+        
+        Tags: <a title="All pages tagged 'HTC'." href="../../tags/HTC.html" rel="tag">HTC</a>, <a title="All pages tagged 'Haskell'." href="../../tags/Haskell.html" rel="tag">Haskell</a>
+        
+      </div>
+    </section>
+    <section>
+          <h2 data-number="1" id="introduction-to-orpatterns"><span class="header-section-number">1</span> Introduction to OrPatterns</h2>
+<p><code>OrPatterns</code> is a new GHC extension, available from 9.12.1 onward <span class="citation" data-cites="ghc_proposal_522">[<a href="#ref-ghc_proposal_522" role="doc-biblioref">1</a>]</span>. It lets us group multiple patterns together in a single match-expression. Simply speaking, a match-expression is either a single equation or a single case-expression branch. Here are two examples of match-expressions. Haskell definitions are just a group of match-expressions belonging to a binding. Example:</p>
+<div class="sourceCode" id="cb1"><pre class="sourceCode haskell"><code class="sourceCode haskell"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a>f <span class="dv">3</span> <span class="ot">=</span> <span class="dv">5</span></span>
+<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a>f <span class="dv">4</span> <span class="ot">=</span> <span class="dv">6</span></span>
+<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a>f _ <span class="ot">=</span> <span class="dv">0</span></span>
+<span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-5"><a href="#cb1-5" aria-hidden="true" tabindex="-1"></a>fCase x <span class="ot">=</span> <span class="kw">case</span> x <span class="kw">of</span></span>
+<span id="cb1-6"><a href="#cb1-6" aria-hidden="true" tabindex="-1"></a> <span class="dv">3</span> <span class="ot">-&gt;</span> <span class="dv">5</span></span>
+<span id="cb1-7"><a href="#cb1-7" aria-hidden="true" tabindex="-1"></a> <span class="dv">4</span> <span class="ot">-&gt;</span> <span class="dv">6</span></span>
+<span id="cb1-8"><a href="#cb1-8" aria-hidden="true" tabindex="-1"></a> _ <span class="ot">-&gt;</span> <span class="dv">0</span></span></code></pre></div>
+<p>In the examples above, each branch of the pattern match is a single match expression. <code>3 -&gt; 5</code> is a single match-expression.</p>
+<p><code>OrPatterns</code> lets us bundle as many patterns as you want, but you can’t bind variables, lexically-scoped type variables, or skolems. The patterns may introduce given constraints, but the given constraints
+won’t be available in the RHS. We allow given constraints here so that or-patterns can be used with GADTs..</p>
+<div class="sourceCode" id="cb2"><pre class="sourceCode haskell"><code class="sourceCode haskell"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a>allowed1 (<span class="dv">4</span> ; <span class="dv">5</span> ; <span class="dv">6</span> ; <span class="dv">7</span> ; <span class="dv">8</span>) <span class="ot">=</span> <span class="dt">False</span></span>
+<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a>allowed1 _                   <span class="ot">=</span> <span class="dt">True</span></span>
+<span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-4"><a href="#cb2-4" aria-hidden="true" tabindex="-1"></a>allowed2 (<span class="dt">Left</span> <span class="dv">3</span> ; <span class="dt">Left</span> <span class="dv">5</span> ; <span class="dt">Left</span> <span class="dv">100</span> ; <span class="dt">Right</span> <span class="dt">True</span> ; <span class="dt">Right</span> <span class="dt">False</span>) <span class="ot">=</span> <span class="dt">True</span></span>
+<span id="cb2-5"><a href="#cb2-5" aria-hidden="true" tabindex="-1"></a>allowed2 _                                                       <span class="ot">=</span> <span class="dt">False</span></span>
+<span id="cb2-6"><a href="#cb2-6" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-7"><a href="#cb2-7" aria-hidden="true" tabindex="-1"></a>allowed3 (<span class="dt">Left</span> _ ; <span class="dt">Right</span> _) <span class="ot">=</span> ()</span>
+<span id="cb2-8"><a href="#cb2-8" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-9"><a href="#cb2-9" aria-hidden="true" tabindex="-1"></a>notAllowed ((<span class="dt">Just</span> x, <span class="dt">True</span>) ; (<span class="dt">Just</span> _, _)) <span class="ot">=</span> <span class="dt">False</span></span>
+<span id="cb2-10"><a href="#cb2-10" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-11"><a href="#cb2-11" aria-hidden="true" tabindex="-1"></a><span class="kw">data</span> <span class="dt">Days</span> <span class="ot">=</span> <span class="dt">Saturday</span> <span class="op">|</span> <span class="dt">Sunday</span> <span class="op">|</span> <span class="dt">Monday</span> <span class="op">|</span> <span class="op">....</span></span>
+<span id="cb2-12"><a href="#cb2-12" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-13"><a href="#cb2-13" aria-hidden="true" tabindex="-1"></a>isWeekend (<span class="dt">Saturday</span> ; <span class="dt">Sunday</span>) <span class="ot">=</span> <span class="dt">True</span></span>
+<span id="cb2-14"><a href="#cb2-14" aria-hidden="true" tabindex="-1"></a>isWeekend _                   <span class="ot">=</span> <span class="dt">False</span></span></code></pre></div>
+<h2 data-number="2" id="plan-for-adding-orpatterns-to-htc"><span class="header-section-number">2</span> Plan for adding OrPatterns to HTC</h2>
+<p>Let’s do an experiment. HTC already supports the <code>OrPatterns</code> extension, so let’s remove it and see how easy it is to add it back.</p>
+<p>Here is the list of things we need to do:</p>
+<ul>
+<li>Add or-patterns to the ott grammar</li>
+<li>Add or-patterns to the syntax figure of the paper</li>
+<li>Add a new inference rule to our pattern judgement: <span class="math inline">\(\vdash^{\mathsf{pat}}\)</span></li>
+<li>Add or-patterns to the Term datatype (our AST)</li>
+<li>Update the fv function to support or-patterns</li>
+<li>Add a new equation to the implementation of <span class="math inline">\(\vdash^{\mathsf{pat}}\)</span>, the <code>tcPat</code> function</li>
+</ul>
+<p>If you are following along, you need to checkout commit cd6ff0d8630ddc792a9c5c868bf8f829adbe23fa. You can find the repository for the formalization and HTC <a href="https://gitlab.haskell.org/Ei30metry/haskell">here</a>.
+I also encourage you to stick around for the ott changes, because I believe it’s an amazing tool for anyone that has anything to do with inference rules in general.
+Okay, let’s get started!</p>
+<h2 data-number="3" id="add-or-patterns-to-the-ott-grammar"><span class="header-section-number">3</span> Add or-patterns to the ott grammar</h2>
+<p>The grammar is defined in the <code>grammar.ott</code> file, and all we need to do is to add a new production to <code>te</code>, the syntax for terms, patterns, and types. Yes, they are all represented by the same AST.</p>
+<div class="sourceCode" id="cb3"><pre class="sourceCode diff"><code class="sourceCode diff"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a>te {{ tex \mathsf{term} }},</span>
+<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a>e {{ tex \mathsf{expr} }},</span>
+<span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a>p {{ tex \mathsf{pat} }},</span>
+<span id="cb3-4"><a href="#cb3-4" aria-hidden="true" tabindex="-1"></a>binder {{ tex \mathsf{binder} }},</span>
+<span id="cb3-5"><a href="#cb3-5" aria-hidden="true" tabindex="-1"></a>teconstraint {{ tex \mathsf{constraint} }},</span>
+<span id="cb3-6"><a href="#cb3-6" aria-hidden="true" tabindex="-1"></a>ty {{ tex \mathsf{typ} }} :: 'Term_' ::=</span>
+<span id="cb3-7"><a href="#cb3-7" aria-hidden="true" tabindex="-1"></a>  | \ mchs                    ::   :: Lam</span>
+<span id="cb3-8"><a href="#cb3-8" aria-hidden="true" tabindex="-1"></a>  | h args                    ::   :: App</span>
+<span id="cb3-9"><a href="#cb3-9" aria-hidden="true" tabindex="-1"></a>  | case te of { mchs }       ::   :: Case</span>
+<span id="cb3-10"><a href="#cb3-10" aria-hidden="true" tabindex="-1"></a>    {{ tex \keyword{case}\ [[te]] \: \keyword{of}\ \, \{ [[mchs]] \} }}</span>
+<span id="cb3-11"><a href="#cb3-11" aria-hidden="true" tabindex="-1"></a>  | let vds in te             ::   :: Let</span>
+<span id="cb3-12"><a href="#cb3-12" aria-hidden="true" tabindex="-1"></a>    {{ tex \keyword{let}\ [[vds]] \, \keyword{in} \, [[te]] }}</span>
+<span id="cb3-13"><a href="#cb3-13" aria-hidden="true" tabindex="-1"></a>  | te1 -&gt; te2                ::   :: Arrow</span>
+<span id="cb3-14"><a href="#cb3-14" aria-hidden="true" tabindex="-1"></a>  | if te1 then te2 else te3  ::   :: If</span>
+<span id="cb3-15"><a href="#cb3-15" aria-hidden="true" tabindex="-1"></a>    {{ tex \keyword{if}\ [[te1]] \keyword{then}\ [[te2]] \keyword{else}\ [[te3]]}}</span>
+<span id="cb3-16"><a href="#cb3-16" aria-hidden="true" tabindex="-1"></a>  | aforall binder . te       ::   :: Specified</span>
+<span id="cb3-17"><a href="#cb3-17" aria-hidden="true" tabindex="-1"></a>  | aforall binder -&gt; te      ::   :: Required</span>
+<span id="cb3-18"><a href="#cb3-18" aria-hidden="true" tabindex="-1"></a><span class="va">+ | te1 ; ... ; ten           ::   :: OrPatterns</span></span>
+<span id="cb3-19"><a href="#cb3-19" aria-hidden="true" tabindex="-1"></a>  | teconstraint =&gt; te        ::   :: Constarint</span>
+<span id="cb3-20"><a href="#cb3-20" aria-hidden="true" tabindex="-1"></a>  | ( te )                    ::   :: Parens</span></code></pre></div>
+<p>or-patterns are written in parenthesis and separated by semicolons. Since we already have the <code>Parens</code> production, we only need to add a production for patterns separated by semicolons.</p>
+<h2 data-number="4" id="add-or-patterns-to-the-syntax-figure-of-the-paper"><span class="header-section-number">4</span> Add or-patterns to the syntax figure of the paper</h2>
+<p>When you compile ott into tex files, it prodcues a macro called <code>\ottgrammar</code>, which will put all of the grammar into the tex file in which it is called from. We don’t use this macro in our paper, because we need a special layout that is hard to implement using ott’s macro. The syntax figure for the syntax of terms is labeled as <code>fig:term-syntax-syntax-I</code>. Here is the diff of our newly added or-patterns production:</p>
+<div class="sourceCode" id="cb4"><pre class="sourceCode diff"><code class="sourceCode diff"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a>\ntdef{\ntterm}{Term} \\</span>
+<span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a>      \production{\lambda\ntmchs}{Super Lambda} \\</span>
+<span id="cb4-3"><a href="#cb4-3" aria-hidden="true" tabindex="-1"></a>      \production{\nthead \: \ntargs}{Application} \\</span>
+<span id="cb4-4"><a href="#cb4-4" aria-hidden="true" tabindex="-1"></a>      \production{\kcase \: \ntterm \: \kof \: \{ \ntmchs \}}{Case Expression} \\</span>
+<span id="cb4-5"><a href="#cb4-5" aria-hidden="true" tabindex="-1"></a>      \production{\klet \: \ntvaldecls \: \kin \: \ntterm}{Let Declaration} \\</span>
+<span id="cb4-6"><a href="#cb4-6" aria-hidden="true" tabindex="-1"></a>      \production{\kif \: \ntterm_{1} \: \kthen \: \ntterm_{2} \: \kelse \: \ntterm_{3}}{If expression} \\</span>
+<span id="cb4-7"><a href="#cb4-7" aria-hidden="true" tabindex="-1"></a>      \production{\ntterm_{1} \to \ntterm_{2}}{Arrow} \\</span>
+<span id="cb4-8"><a href="#cb4-8" aria-hidden="true" tabindex="-1"></a>      \production{\tforall \: \ntbinder . \ntterm}{Specified Type} \\</span>
+<span id="cb4-9"><a href="#cb4-9" aria-hidden="true" tabindex="-1"></a>      \production{\tforall \: \ntbinder \to \ntterm}{Required Type} \\</span>
+<span id="cb4-10"><a href="#cb4-10" aria-hidden="true" tabindex="-1"></a><span class="va">+     \production{\ntterm_{1} \: ; \ntterm_{2} ; ... ; \ntterm_{n}}{Or-pattern} \\</span></span>
+<span id="cb4-11"><a href="#cb4-11" aria-hidden="true" tabindex="-1"></a>      \production{\ntconstraint \Rightarrow \ntterm}{Constrained Type} \\</span>
+<span id="cb4-12"><a href="#cb4-12" aria-hidden="true" tabindex="-1"></a>      \production{\tatpat}{As-Pattern} \\</span>
+<span id="cb4-13"><a href="#cb4-13" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-14"><a href="#cb4-14" aria-hidden="true" tabindex="-1"></a>      \ntdef{\ntarg}{Argument} \\</span>
+<span id="cb4-15"><a href="#cb4-15" aria-hidden="true" tabindex="-1"></a>      \production{\ntterm}{Visible Argument} \\</span>
+<span id="cb4-16"><a href="#cb4-16" aria-hidden="true" tabindex="-1"></a>      \production{\at\ntterm}{Invisible Argument} \\</span></code></pre></div>
+<h2 data-number="5" id="add-or-patterns-to-the-term-datatype-our-ast"><span class="header-section-number">5</span> Add or-patterns to the <code>Term</code> datatype (our AST)</h2>
+<p>The <code>Term</code> datatype closely resembles the <code>te</code> grammar in our ott file. So this is also a one-liner.</p>
+<div class="sourceCode" id="cb5"><pre class="sourceCode diff"><code class="sourceCode diff"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a>data Term</span>
+<span id="cb5-2"><a href="#cb5-2" aria-hidden="true" tabindex="-1"></a>  = TSuperLambda [Match]</span>
+<span id="cb5-3"><a href="#cb5-3" aria-hidden="true" tabindex="-1"></a>  | TApp Head [Arg]</span>
+<span id="cb5-4"><a href="#cb5-4" aria-hidden="true" tabindex="-1"></a>  | TCase Expr [Match]</span>
+<span id="cb5-5"><a href="#cb5-5" aria-hidden="true" tabindex="-1"></a>  | TLet ValDecls Expr</span>
+<span id="cb5-6"><a href="#cb5-6" aria-hidden="true" tabindex="-1"></a>  | TArrow Term Term</span>
+<span id="cb5-7"><a href="#cb5-7" aria-hidden="true" tabindex="-1"></a>  | TFatArrow Head [Arg] Typ</span>
+<span id="cb5-8"><a href="#cb5-8" aria-hidden="true" tabindex="-1"></a>  | TForall QuantifierFlag Binder Typ</span>
+<span id="cb5-9"><a href="#cb5-9" aria-hidden="true" tabindex="-1"></a>  | TAs TVar Pat</span>
+<span id="cb5-10"><a href="#cb5-10" aria-hidden="true" tabindex="-1"></a><span class="va">+ | TOr [Term]</span></span>
+<span id="cb5-11"><a href="#cb5-11" aria-hidden="true" tabindex="-1"></a>  | TIf Term Term Term</span>
+<span id="cb5-12"><a href="#cb5-12" aria-hidden="true" tabindex="-1"></a>  | TLit Lit</span>
+<span id="cb5-13"><a href="#cb5-13" aria-hidden="true" tabindex="-1"></a>  deriving (Show, Eq)</span></code></pre></div>
+<h2 data-number="6" id="update-the-fv-function-to-support-or-patterns"><span class="header-section-number">6</span> Update the <code>fv</code> function to support or-patterns</h2>
+<p>Updating the <code>fv</code> function is a bit irrelevant to our topic, but is something that we need to do nonetheless.</p>
+<div class="sourceCode" id="cb6"><pre class="sourceCode diff"><code class="sourceCode diff"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a>fv :: Term -&gt; FVList TVar</span>
+<span id="cb6-2"><a href="#cb6-2" aria-hidden="true" tabindex="-1"></a>fv = S.toList . go S.empty S.empty</span>
+<span id="cb6-3"><a href="#cb6-3" aria-hidden="true" tabindex="-1"></a>  where</span>
+<span id="cb6-4"><a href="#cb6-4" aria-hidden="true" tabindex="-1"></a>    go bs fs (TSuperLambda _ mchs) = go_mchs bs fs mchs</span>
+<span id="cb6-5"><a href="#cb6-5" aria-hidden="true" tabindex="-1"></a>    go bs fs (TApp h aps)</span>
+<span id="cb6-6"><a href="#cb6-6" aria-hidden="true" tabindex="-1"></a>      = case h of</span>
+<span id="cb6-7"><a href="#cb6-7" aria-hidden="true" tabindex="-1"></a>          HVar v -&gt; if not (v `S.member` bs)</span>
+<span id="cb6-8"><a href="#cb6-8" aria-hidden="true" tabindex="-1"></a>                    then go_aps bs (S.insert v fs) aps</span>
+<span id="cb6-9"><a href="#cb6-9" aria-hidden="true" tabindex="-1"></a>                    else go_aps bs fs aps</span>
+<span id="cb6-10"><a href="#cb6-10" aria-hidden="true" tabindex="-1"></a>          HConLike _ -&gt; go_aps bs fs aps</span>
+<span id="cb6-11"><a href="#cb6-11" aria-hidden="true" tabindex="-1"></a>          HTerm te -&gt; go bs fs te &lt;&gt; go_aps bs fs aps</span>
+<span id="cb6-12"><a href="#cb6-12" aria-hidden="true" tabindex="-1"></a>          HAnn te1 te2 -&gt; go bs fs te1 &lt;&gt; go bs fs te2 &lt;&gt; go_aps bs fs aps</span>
+<span id="cb6-13"><a href="#cb6-13" aria-hidden="true" tabindex="-1"></a>          HWildCard    -&gt; fs</span>
+<span id="cb6-14"><a href="#cb6-14" aria-hidden="true" tabindex="-1"></a>    go bs fs (TCase e mchs) = go bs fs e &lt;&gt; go_mchs bs fs mchs</span>
+<span id="cb6-15"><a href="#cb6-15" aria-hidden="true" tabindex="-1"></a>    go bs fs (TLet (MkValDecls _ vds) te)</span>
+<span id="cb6-16"><a href="#cb6-16" aria-hidden="true" tabindex="-1"></a>      = let x = go_valbinds bs fs vds</span>
+<span id="cb6-17"><a href="#cb6-17" aria-hidden="true" tabindex="-1"></a>        in x &lt;&gt; go (bs &lt;&gt; x) fs te</span>
+<span id="cb6-18"><a href="#cb6-18" aria-hidden="true" tabindex="-1"></a>    go bs fs (TArrow te1 te2) = go bs fs te1 &lt;&gt; go bs fs te2</span>
+<span id="cb6-19"><a href="#cb6-19" aria-hidden="true" tabindex="-1"></a>    go bs fs (TFatArrow h args te)</span>
+<span id="cb6-20"><a href="#cb6-20" aria-hidden="true" tabindex="-1"></a>      = go bs fs (TApp h args) &lt;&gt; go bs fs te</span>
+<span id="cb6-21"><a href="#cb6-21" aria-hidden="true" tabindex="-1"></a>    go bs fs (TForall _ binder te)</span>
+<span id="cb6-22"><a href="#cb6-22" aria-hidden="true" tabindex="-1"></a>      = case binder of</span>
+<span id="cb6-23"><a href="#cb6-23" aria-hidden="true" tabindex="-1"></a>          UnAnn v -&gt; go (S.insert v bs) fs te</span>
+<span id="cb6-24"><a href="#cb6-24" aria-hidden="true" tabindex="-1"></a>          Ann v _ -&gt; go (S.insert v bs) fs te</span>
+<span id="cb6-25"><a href="#cb6-25" aria-hidden="true" tabindex="-1"></a>    go bs fs (TAs _ te) = go  bs fs te</span>
+<span id="cb6-26"><a href="#cb6-26" aria-hidden="true" tabindex="-1"></a>    go bs fs (TIf cond te ee) = go bs (go bs (go bs fs cond) te) ee</span>
+<span id="cb6-27"><a href="#cb6-27" aria-hidden="true" tabindex="-1"></a><span class="va">+   go bs fs (TOr ps)         = foldl' (\acc p -&gt; acc &lt;&gt; go bs fs p) bs ps</span></span>
+<span id="cb6-28"><a href="#cb6-28" aria-hidden="true" tabindex="-1"></a>    go _ fs (TLit _)          = fs</span>
+<span id="cb6-29"><a href="#cb6-29" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb6-30"><a href="#cb6-30" aria-hidden="true" tabindex="-1"></a>    go_aps bs fs (VisArg a : as) = go bs fs a &lt;&gt; go_aps bs fs as</span>
+<span id="cb6-31"><a href="#cb6-31" aria-hidden="true" tabindex="-1"></a>    go_aps bs fs (_ : as)        = go_aps bs fs as</span>
+<span id="cb6-32"><a href="#cb6-32" aria-hidden="true" tabindex="-1"></a>    go_aps _  fs []              = fs</span>
+<span id="cb6-33"><a href="#cb6-33" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb6-34"><a href="#cb6-34" aria-hidden="true" tabindex="-1"></a>    go_valbinds _  fs []</span>
+<span id="cb6-35"><a href="#cb6-35" aria-hidden="true" tabindex="-1"></a>      = fs</span>
+<span id="cb6-36"><a href="#cb6-36" aria-hidden="true" tabindex="-1"></a>    go_valbinds bs fs (vd : vds)</span>
+<span id="cb6-37"><a href="#cb6-37" aria-hidden="true" tabindex="-1"></a>      = (case vd of</span>
+<span id="cb6-38"><a href="#cb6-38" aria-hidden="true" tabindex="-1"></a>           FunBind v mchs -&gt; go_mchs (S.insert v bs) fs mchs</span>
+<span id="cb6-39"><a href="#cb6-39" aria-hidden="true" tabindex="-1"></a>           PatBind p te -&gt; go (bs &lt;&gt; go bs fs p) fs te)</span>
+<span id="cb6-40"><a href="#cb6-40" aria-hidden="true" tabindex="-1"></a>      &lt;&gt; go_valbinds bs fs vds</span>
+<span id="cb6-41"><a href="#cb6-41" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb6-42"><a href="#cb6-42" aria-hidden="true" tabindex="-1"></a>    go_mchs _ fs []</span>
+<span id="cb6-43"><a href="#cb6-43" aria-hidden="true" tabindex="-1"></a>      = fs</span>
+<span id="cb6-44"><a href="#cb6-44" aria-hidden="true" tabindex="-1"></a>    go_mchs bs fs (MkMatch aps e : mchs)</span>
+<span id="cb6-45"><a href="#cb6-45" aria-hidden="true" tabindex="-1"></a>      = go (go_aps bs fs aps) fs e &lt;&gt; go_mchs bs fs mchs</span></code></pre></div>
+<h2 data-number="7" id="add-a-new-inference-rule-to-our-pattern-judgement--pat"><span class="header-section-number">7</span> Add a new inference rule to our pattern judgement: |-pat</h2>
+<p>Now that we are done with the boring stuff, let’s get to the meat of the matter.
+Something very important about the typing of or-patterns is that they can’t bind variables. With that in mind, let’s try to sketch out our <code>Pat-OrPat</code> typing rule.</p>
+<ul>
+<li>We have a list of patterns</li>
+<li>None of them can bind variables, so the whole pattern can’t bind any variables either.</li>
+<li>All of the patterns need to have the same type</li>
+</ul>
+<p>Because of the <code>ViewPatterns</code> extension, patterns scope over each other from left to right. We handle this using the <span class="math inline">\(\vdash^{\mathsf{pats}}_{\mathsf{infer}}\)</span> judgement, but we don’t need to worry about that here, after all, there shouldn’t be anything to scope over the next pattern in the first place! Because of this, we handle each pattern independently by feeding each to <span class="math inline">\(\vdash^{\mathsf{pat}}\)</span>, the pattern judgment.</p>
+<p>The pattern judgement is bidirectional (<span class="citation" data-cites="jones_practical_2007">[<a href="#ref-jones_practical_2007" role="doc-biblioref">2</a>]</span>), so it can both check and infer a sigma-type (polymorphic type) for us.
+This is the signature of our pattern judgement:</p>
+<img src="../../images/pat-judgement-signature.svg" alt="Pattern judgement">
+
+<p>Let’s break it apart.</p>
+<ul>
+<li><span class="math inline">\(\Gamma\)</span> is our context, which contains variables, type constructors, etc.</li>
+<li><span class="math inline">\(\Sigma\)</span> is our signature environment.</li>
+<li><span class="math inline">\(\mathsf{pat}\)</span> is the pattern we are working with</li>
+<li><span class="math inline">\(\delta\)</span> means that this judgement can both check and infer types. This is not an input of our judgement, but just a shorthand for two rules: one where <span class="math inline">\(\delta\)</span> is <span class="math inline">\(\Downarrow\)</span>, and we are in checking mode, and one for when <span class="math inline">\(\delta\)</span> is <span class="math inline">\(\Uparrow\)</span>, when we are in inference mode.</li>
+<li><span class="math inline">\(\sigma\)</span>: depending on <span class="math inline">\(\delta\)</span>, the type we are inferring or checking against.</li>
+<li><span class="math inline">\(\Delta\)</span>: a subset of <span class="math inline">\(\Gamma\)</span> which can only contain variables, skolems, scoped type variables, and constraints.</li>
+</ul>
+<p>The judgement takes the context and a pattern as inputs, returns a new context, and depending on the direction of the typechecking, consumes or produces a polymorphic type, <span class="math inline">\(\sigma\)</span>.</p>
+<p>Here is our new Pat-OrPat rule:</p>
+<img src="../../images/pat-orpat.svg" alt="Pat-OrPat">
+
+<p>And that’s it!</p>
+<p>We need to check that every pattern has the same type, and that none of them contain anything other than given constraints. The astute reader might ask, “why don’t we say that all of the deltas are empty?” Because that’s too strong of a restriction, and wouldn’t let us put GADTs inside or-patterns.</p>
+<p>This is also done using ott instead of LaTeX, and it’s incredibly easy to do. We need to add the following snippet to the pattern judgement in the rules.ott file.</p>
+<pre class="ott"><code>&lt; G ; S |-p pi :b sg ~&gt; &lt;Q&gt; &gt;
+------------------------------------------- :: OrPat
+G ; S |-p ( p1 ; ... ; pn ) :b sg ~&gt; empty
+</code></pre>
+<h2 data-number="8" id="add-a-new-equation-to-the-implementation-of--pat-the-tcpat-function"><span class="header-section-number">8</span> Add a new equation to the implementation of |-pat, the <code>tcPat</code> function</h2>
+<p>Let’s see how much work it takes to add our new rule to HTC.
+Here is a small snippet of the <code>tcPat</code> function:</p>
+<div class="sourceCode" id="cb8"><pre class="sourceCode haskell"><code class="sourceCode haskell"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a><span class="ot">tcPat ::</span> <span class="dt">Gamma</span> <span class="ot">-&gt;</span> <span class="dt">SigmaEnv</span> <span class="ot">-&gt;</span> <span class="dt">Pat</span> <span class="ot">-&gt;</span> <span class="dt">ExpType</span> <span class="dt">TcSigma</span> <span class="ot">-&gt;</span> <span class="dt">Tc</span> <span class="dt">Delta</span></span>
+<span id="cb8-2"><a href="#cb8-2" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb8-3"><a href="#cb8-3" aria-hidden="true" tabindex="-1"></a><span class="co">-- | Rule: Pat-Constraint</span></span>
+<span id="cb8-4"><a href="#cb8-4" aria-hidden="true" tabindex="-1"></a>tcPat gamma sigs pat expType<span class="op">@</span>(<span class="dt">Check</span> (<span class="dt">FatArrowS</span> q rho))</span>
+<span id="cb8-5"><a href="#cb8-5" aria-hidden="true" tabindex="-1"></a>  <span class="ot">=</span> withDeriv <span class="st">&quot;Pat-Constraint&quot;</span></span>
+<span id="cb8-6"><a href="#cb8-6" aria-hidden="true" tabindex="-1"></a>              (<span class="dt">JudgeCon</span></span>
+<span id="cb8-7"><a href="#cb8-7" aria-hidden="true" tabindex="-1"></a>                (<span class="dt">MkJudgementGamma</span> gamma)</span>
+<span id="cb8-8"><a href="#cb8-8" aria-hidden="true" tabindex="-1"></a>                [<span class="dt">JSigmaEnv</span> sigs</span>
+<span id="cb8-9"><a href="#cb8-9" aria-hidden="true" tabindex="-1"></a>                ,<span class="dt">JPat</span>      pat</span>
+<span id="cb8-10"><a href="#cb8-10" aria-hidden="true" tabindex="-1"></a>                ,<span class="dt">JExpTypeU</span>  expType]</span>
+<span id="cb8-11"><a href="#cb8-11" aria-hidden="true" tabindex="-1"></a>                (\delta <span class="ot">-&gt;</span> [<span class="dt">JDelta</span> delta])) <span class="op">$</span> <span class="kw">do</span></span>
+<span id="cb8-12"><a href="#cb8-12" aria-hidden="true" tabindex="-1"></a>  delta <span class="ot">&lt;-</span> tcPat gamma sigs pat (<span class="dt">Check</span> rho)</span>
+<span id="cb8-13"><a href="#cb8-13" aria-hidden="true" tabindex="-1"></a>  ct <span class="ot">&lt;-</span> mkNonCanCtTc (<span class="dt">CtGiven</span> (gammaTcLevel gamma)) q</span>
+<span id="cb8-14"><a href="#cb8-14" aria-hidden="true" tabindex="-1"></a>  <span class="fu">pure</span> (<span class="dt">CtxD</span> delta <span class="op">&gt;::</span> ctxGiven ct)</span>
+<span id="cb8-15"><a href="#cb8-15" aria-hidden="true" tabindex="-1"></a><span class="op">.</span></span>
+<span id="cb8-16"><a href="#cb8-16" aria-hidden="true" tabindex="-1"></a><span class="op">.</span></span></code></pre></div>
+<p>We need to add a new equation for our new rule. It needs to pattern match on <code>pat</code>, but we don’t need to pattern match on the expType (typechecking direction), because the rule is bidirectional. The LHS of the equation is going to be the inputs of the rule’s conclusion. i.e. everything before <code>~&gt;</code>. Then we need to check that all of our patterns have the same type. We do that by passing the same <code>expType</code>. Since the patterns are in a list, we can easily do that using <code>mapM</code>. The result will be a list of Deltas. All we have to do now is to make sure that none of them contain anything other than given constraints. And then we just need to return an empty context.</p>
+<p>Here is the full equation:</p>
+<div class="sourceCode" id="cb9"><pre class="sourceCode haskell"><code class="sourceCode haskell"><span id="cb9-1"><a href="#cb9-1" aria-hidden="true" tabindex="-1"></a><span class="co">--- | Rule: Pat-OrPat</span></span>
+<span id="cb9-2"><a href="#cb9-2" aria-hidden="true" tabindex="-1"></a><span class="co">-- | Rule: Pat-OrPat</span></span>
+<span id="cb9-3"><a href="#cb9-3" aria-hidden="true" tabindex="-1"></a>tcPat gamma sigs pat<span class="op">@</span>(<span class="dt">TOr</span> pats) expType</span>
+<span id="cb9-4"><a href="#cb9-4" aria-hidden="true" tabindex="-1"></a>  <span class="ot">=</span> withDeriv <span class="st">&quot;Pat-OrPat&quot;</span></span>
+<span id="cb9-5"><a href="#cb9-5" aria-hidden="true" tabindex="-1"></a>              (<span class="dt">JudgeCon</span></span>
+<span id="cb9-6"><a href="#cb9-6" aria-hidden="true" tabindex="-1"></a>                (<span class="dt">MkJudgementGamma</span> gamma)</span>
+<span id="cb9-7"><a href="#cb9-7" aria-hidden="true" tabindex="-1"></a>                [<span class="dt">JSigmaEnv</span> sigs</span>
+<span id="cb9-8"><a href="#cb9-8" aria-hidden="true" tabindex="-1"></a>                ,<span class="dt">JPat</span>      pat</span>
+<span id="cb9-9"><a href="#cb9-9" aria-hidden="true" tabindex="-1"></a>                ,<span class="dt">JExpTypeU</span>  expType]</span>
+<span id="cb9-10"><a href="#cb9-10" aria-hidden="true" tabindex="-1"></a>                (\delta <span class="ot">-&gt;</span> [<span class="dt">JDelta</span> delta])) <span class="op">$</span> <span class="kw">do</span></span>
+<span id="cb9-11"><a href="#cb9-11" aria-hidden="true" tabindex="-1"></a>  deltas <span class="ot">&lt;-</span> <span class="fu">mapM</span> (\p <span class="ot">-&gt;</span> tcPat gamma sigs p expType) pats</span>
+<span id="cb9-12"><a href="#cb9-12" aria-hidden="true" tabindex="-1"></a>  when (<span class="fu">any</span> (<span class="fu">not</span> <span class="op">.</span> deltaDoesntIntroduceVars) deltas) <span class="op">$</span></span>
+<span id="cb9-13"><a href="#cb9-13" aria-hidden="true" tabindex="-1"></a>    throwError (<span class="dt">OrPatternShouldntBind</span> <span class="op">$</span></span>
+<span id="cb9-14"><a href="#cb9-14" aria-hidden="true" tabindex="-1"></a>                 (pretty <span class="st">&quot;deltas =&quot;</span> <span class="op">&lt;+&gt;</span> align (pretty deltas)))</span>
+<span id="cb9-15"><a href="#cb9-15" aria-hidden="true" tabindex="-1"></a>  <span class="fu">pure</span> (emptyDeltaAt (gammaTcLevel gamma))</span></code></pre></div>
+<h2 data-number="9" id="conclusion"><span class="header-section-number">9</span> Conclusion</h2>
+<p>Ignore the <code>withDeriv</code> stuff for now. <code>withDeriv</code> is an incredibly interesting piece of the typechecker, and it deserves its own, separate blogpost. For now, it suffices to know that it records which typing rules fire, and we can use that to build the typing derivation of the program itself. And we are done! HTC now supports Or-patterns!</p>
+<h2 class="unnumbered" id="references">References</h2>
+<div id="refs" class="references csl-bib-body" data-entry-spacing="0" role="list">
+<div id="ref-ghc_proposal_522" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[1] </div><div class="csl-right-inline"><span>GHC</span> proposal 522: Or-patterns: 2022. <a href="https://github.com/ghc-proposals/ghc-proposals/blob/master/proposals/0522-or-patterns.rst"><em>https://github.com/ghc-proposals/ghc-proposals/blob/master/proposals/0522-or-patterns.rst</em></a>.</div>
+</div>
+<div id="ref-jones_practical_2007" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[2] </div><div class="csl-right-inline">Jones, S.P. et al. 2007. Practical type inference for arbitrary-rank types. <em>Journal of Functional Programming</em>. 17, 1 (Jan. 2007), 1–82. https://doi.org/<a href="https://doi.org/10.1017/S0956796806006034">10.1017/S0956796806006034</a>.</div>
+</div>
+</div>
+    </section>
+  </article>
+</div>
+
+    </main>
+
+    <footer>
+      <p>
+        <a href="../../atom.xml">Atom</a>,
+        <a href="../../feed.xml">RSS</a>
+      </p>
+      Site proudly generated by
+      <a href="http://jaspervdj.be/hakyll">Hakyll</a>
+    </footer>
+  </body>
+</html>

@@ -1,0 +1,253 @@
+---
+author: Artin Ghasivand
+title: Adding OrPatterns to HTC
+tags: HTC, Haskell
+date: 2026-01-02
+toc: true
+---
+
+* Introduction to OrPatterns
+~OrPatterns~ is a new GHC extension, available from 9.12.1 onward [cite:@ghc_proposal_522]. It lets us group multiple patterns together in a single match-expression. Simply speaking, a match-expression is either a single equation or a single case-expression branch. Here are two examples of match-expressions. Haskell definitions are just a group of match-expressions belonging to a binding. Example:
+#+begin_src haskell
+f 3 = 5
+f 4 = 6
+f _ = 0
+
+fCase x = case x of
+ 3 -> 5
+ 4 -> 6
+ _ -> 0
+#+end_src
+In the examples above, each branch of the pattern match is a single match expression. ~3 -> 5~ is a single match-expression.
+
+~OrPatterns~ lets us bundle as many patterns as you want, but you can't bind variables, lexically-scoped type variables, or skolems. The patterns may introduce given constraints, but the given constraints
+won't be available in the RHS. We allow given constraints here so that or-patterns can be used with GADTs..
+#+begin_src haskell
+allowed1 (4 ; 5 ; 6 ; 7 ; 8) = False
+allowed1 _                   = True
+
+allowed2 (Left 3 ; Left 5 ; Left 100 ; Right True ; Right False) = True
+allowed2 _                                                       = False
+
+allowed3 (Left _ ; Right _) = ()
+
+notAllowed ((Just x, True) ; (Just _, _)) = False
+
+data Days = Saturday | Sunday | Monday | ....
+
+isWeekend (Saturday ; Sunday) = True
+isWeekend _                   = False
+#+end_src
+
+* Plan for adding OrPatterns to HTC
+Let's do an experiment. HTC already supports the ~OrPatterns~ extension, so let's remove it and see how easy it is to add it back.
+
+Here is the list of things we need to do:
+- Add or-patterns to the ott grammar
+- Add or-patterns to the syntax figure of the paper
+- Add a new inference rule to our pattern judgement: \(\vdash^{\mathsf{pat}}\)
+- Add or-patterns to the Term datatype (our AST)
+- Update the fv function to support or-patterns
+- Add a new equation to the implementation of \(\vdash^{\mathsf{pat}}\), the ~tcPat~ function
+
+If you are following along, you need to checkout commit cd6ff0d8630ddc792a9c5c868bf8f829adbe23fa. You can find the repository for the formalization and HTC [[https://gitlab.haskell.org/Ei30metry/haskell][here]].
+I also encourage you to stick around for the ott changes, because I believe it's an amazing tool for anyone that has anything to do with inference rules in general.
+Okay, let's get started!
+
+* Add or-patterns to the ott grammar
+The grammar is defined in the ~grammar.ott~ file, and all we need to do is to add a new production to ~te~, the syntax for terms, patterns, and types. Yes, they are all represented by the same AST.
+#+begin_src diff
+te {{ tex \mathsf{term} }},
+e {{ tex \mathsf{expr} }},
+p {{ tex \mathsf{pat} }},
+binder {{ tex \mathsf{binder} }},
+teconstraint {{ tex \mathsf{constraint} }},
+ty {{ tex \mathsf{typ} }} :: 'Term_' ::=
+  | \ mchs                    ::   :: Lam
+  | h args                    ::   :: App
+  | case te of { mchs }       ::   :: Case
+    {{ tex \keyword{case}\ [[te]] \: \keyword{of}\ \, \{ [[mchs]] \} }}
+  | let vds in te             ::   :: Let
+    {{ tex \keyword{let}\ [[vds]] \, \keyword{in} \, [[te]] }}
+  | te1 -> te2                ::   :: Arrow
+  | if te1 then te2 else te3  ::   :: If
+    {{ tex \keyword{if}\ [[te1]] \keyword{then}\ [[te2]] \keyword{else}\ [[te3]]}}
+  | aforall binder . te       ::   :: Specified
+  | aforall binder -> te      ::   :: Required
++ | te1 ; ... ; ten           ::   :: OrPatterns
+  | teconstraint => te        ::   :: Constarint
+  | ( te )                    ::   :: Parens
+#+end_src
+or-patterns are written in parenthesis and separated by semicolons. Since we already have the ~Parens~ production, we only need to add a production for patterns separated by semicolons.
+
+* Add or-patterns to the syntax figure of the paper
+When you compile ott into tex files, it prodcues a macro called ~\ottgrammar~, which will put all of the grammar into the tex file in which it is called from. We don't use this macro in our paper, because we need a special layout that is hard to implement using ott's macro. The syntax figure for the syntax of terms is labeled as ~fig:term-syntax-syntax-I~. Here is the diff of our newly added or-patterns production:
+#+begin_src diff
+\ntdef{\ntterm}{Term} \\
+      \production{\lambda\ntmchs}{Super Lambda} \\
+      \production{\nthead \: \ntargs}{Application} \\
+      \production{\kcase \: \ntterm \: \kof \: \{ \ntmchs \}}{Case Expression} \\
+      \production{\klet \: \ntvaldecls \: \kin \: \ntterm}{Let Declaration} \\
+      \production{\kif \: \ntterm_{1} \: \kthen \: \ntterm_{2} \: \kelse \: \ntterm_{3}}{If expression} \\
+      \production{\ntterm_{1} \to \ntterm_{2}}{Arrow} \\
+      \production{\tforall \: \ntbinder . \ntterm}{Specified Type} \\
+      \production{\tforall \: \ntbinder \to \ntterm}{Required Type} \\
++     \production{\ntterm_{1} \: ; \ntterm_{2} ; ... ; \ntterm_{n}}{Or-pattern} \\
+      \production{\ntconstraint \Rightarrow \ntterm}{Constrained Type} \\
+      \production{\tatpat}{As-Pattern} \\
+
+      \ntdef{\ntarg}{Argument} \\
+      \production{\ntterm}{Visible Argument} \\
+      \production{\at\ntterm}{Invisible Argument} \\
+#+end_src
+* Add or-patterns to the ~Term~ datatype (our AST)
+The ~Term~ datatype closely resembles the ~te~ grammar in our ott file. So this is also a one-liner.
+#+begin_src diff
+data Term
+  = TSuperLambda [Match]
+  | TApp Head [Arg]
+  | TCase Expr [Match]
+  | TLet ValDecls Expr
+  | TArrow Term Term
+  | TFatArrow Head [Arg] Typ
+  | TForall QuantifierFlag Binder Typ
+  | TAs TVar Pat
++ | TOr [Term]
+  | TIf Term Term Term
+  | TLit Lit
+  deriving (Show, Eq)
+#+end_src
+
+* Update the ~fv~ function to support or-patterns
+Updating the ~fv~ function is a bit irrelevant to our topic, but is something that we need to do nonetheless.
+#+begin_src diff
+  fv :: Term -> FVList TVar
+  fv = S.toList . go S.empty S.empty
+    where
+      go bs fs (TSuperLambda _ mchs) = go_mchs bs fs mchs
+      go bs fs (TApp h aps)
+        = case h of
+            HVar v -> if not (v `S.member` bs)
+                      then go_aps bs (S.insert v fs) aps
+                      else go_aps bs fs aps
+            HConLike _ -> go_aps bs fs aps
+            HTerm te -> go bs fs te <> go_aps bs fs aps
+            HAnn te1 te2 -> go bs fs te1 <> go bs fs te2 <> go_aps bs fs aps
+            HWildCard    -> fs
+      go bs fs (TCase e mchs) = go bs fs e <> go_mchs bs fs mchs
+      go bs fs (TLet (MkValDecls _ vds) te)
+        = let x = go_valbinds bs fs vds
+          in x <> go (bs <> x) fs te
+      go bs fs (TArrow te1 te2) = go bs fs te1 <> go bs fs te2
+      go bs fs (TFatArrow h args te)
+        = go bs fs (TApp h args) <> go bs fs te
+      go bs fs (TForall _ binder te)
+        = case binder of
+            UnAnn v -> go (S.insert v bs) fs te
+            Ann v _ -> go (S.insert v bs) fs te
+      go bs fs (TAs _ te) = go  bs fs te
+      go bs fs (TIf cond te ee) = go bs (go bs (go bs fs cond) te) ee
+  +   go bs fs (TOr ps)         = foldl' (\acc p -> acc <> go bs fs p) bs ps
+      go _ fs (TLit _)          = fs
+
+      go_aps bs fs (VisArg a : as) = go bs fs a <> go_aps bs fs as
+      go_aps bs fs (_ : as)        = go_aps bs fs as
+      go_aps _  fs []              = fs
+
+      go_valbinds _  fs []
+        = fs
+      go_valbinds bs fs (vd : vds)
+        = (case vd of
+             FunBind v mchs -> go_mchs (S.insert v bs) fs mchs
+             PatBind p te -> go (bs <> go bs fs p) fs te)
+        <> go_valbinds bs fs vds
+
+      go_mchs _ fs []
+        = fs
+      go_mchs bs fs (MkMatch aps e : mchs)
+        = go (go_aps bs fs aps) fs e <> go_mchs bs fs mchs
+#+end_src
+
+* Add a new inference rule to our pattern judgement: |-pat
+Now that we are done with the boring stuff, let's get to the meat of the matter.
+Something very important about the typing of or-patterns is that they can't bind variables. With that in mind, let's try to sketch out our ~Pat-OrPat~ typing rule.
+- We have a list of patterns
+- None of them can bind variables, so the whole pattern can't bind any variables either.
+- All of the patterns need to have the same type
+Because of the ~ViewPatterns~ extension, patterns scope over each other from left to right. We handle this using the \(\vdash^{\mathsf{pats}}_{\mathsf{infer}}\) judgement, but we don't need to worry about that here, after all, there shouldn't be anything to scope over the next pattern in the first place! Because of this, we handle each pattern independently by feeding each to \(\vdash^{\mathsf{pat}}\), the pattern judgment.
+
+The pattern judgement is bidirectional ([cite:@jones_practical_2007]), so it can both check and infer a sigma-type (polymorphic type) for us.
+This is the signature of our pattern judgement:
+#+BEGIN_EXPORT html
+<img src="/images/pat-judgement-signature.svg" alt="Pattern judgement">
+#+END_EXPORT
+Let's break it apart.
+  - $\Gamma$ is our context, which contains variables, type constructors, etc.
+  - $\Sigma$ is our signature environment.
+  - $\mathsf{pat}$ is the pattern we are working with
+  - $\delta$ means that this judgement can both check and infer types. This is not an input of our judgement, but just a shorthand for two rules: one where $\delta$ is $\Downarrow$, and we are in checking mode, and one for when $\delta$ is $\Uparrow$, when we are in inference mode.
+  - $\sigma$: depending on $\delta$, the type we are inferring or checking against.
+  - $\Delta$: a subset of $\Gamma$ which can only contain variables, skolems, scoped type variables, and constraints.
+The judgement takes the context and a pattern as inputs, returns a new context, and depending on the direction of the typechecking, consumes or produces a polymorphic type, \(\sigma\).
+
+Here is our new Pat-OrPat rule:
+#+BEGIN_EXPORT html
+<img src="/images/pat-orpat.svg" alt="Pat-OrPat">
+#+END_EXPORT
+And that's it!
+
+We need to check that every pattern has the same type, and that none of them contain anything other than given constraints. The astute reader might ask, "why don't we say that all of the deltas are empty?" Because that's too strong of a restriction, and wouldn't let us put GADTs inside or-patterns.
+
+This is also done using ott instead of LaTeX, and it's incredibly easy to do. We need to add the following snippet to the pattern judgement in the rules.ott file.
+#+begin_src ott
+< G ; S |-p pi :b sg ~> <Q> >
+------------------------------------------- :: OrPat
+G ; S |-p ( p1 ; ... ; pn ) :b sg ~> empty
+#+end_src
+
+* Add a new equation to the implementation of |-pat, the ~tcPat~ function
+Let's see how much work it takes to add our new rule to HTC.
+Here is a small snippet of the ~tcPat~ function:
+#+begin_src haskell
+  tcPat :: Gamma -> SigmaEnv -> Pat -> ExpType TcSigma -> Tc Delta
+
+  -- | Rule: Pat-Constraint
+  tcPat gamma sigs pat expType@(Check (FatArrowS q rho))
+    = withDeriv "Pat-Constraint"
+                (JudgeCon
+                  (MkJudgementGamma gamma)
+                  [JSigmaEnv sigs
+                  ,JPat      pat
+                  ,JExpTypeU  expType]
+                  (\delta -> [JDelta delta])) $ do
+    delta <- tcPat gamma sigs pat (Check rho)
+    ct <- mkNonCanCtTc (CtGiven (gammaTcLevel gamma)) q
+    pure (CtxD delta >:: ctxGiven ct)
+  .
+  .
+#+end_src
+We need to add a new equation for our new rule. It needs to pattern match on ~pat~, but we don't need to pattern match on the expType (typechecking direction), because the rule is bidirectional. The LHS of the equation is going to be the inputs of the rule's conclusion. i.e. everything before ~~>~. Then we need to check that all of our patterns have the same type. We do that by passing the same ~expType~. Since the patterns are in a list, we can easily do that using ~mapM~. The result will be a list of Deltas. All we have to do now is to make sure that none of them contain anything other than given constraints. And then we just need to return an empty context.
+
+Here is the full equation:
+#+begin_src haskell
+  --- | Rule: Pat-OrPat
+  -- | Rule: Pat-OrPat
+  tcPat gamma sigs pat@(TOr pats) expType
+    = withDeriv "Pat-OrPat"
+                (JudgeCon
+                  (MkJudgementGamma gamma)
+                  [JSigmaEnv sigs
+                  ,JPat      pat
+                  ,JExpTypeU  expType]
+                  (\delta -> [JDelta delta])) $ do
+    deltas <- mapM (\p -> tcPat gamma sigs p expType) pats
+    when (any (not . deltaDoesntIntroduceVars) deltas) $
+      throwError (OrPatternShouldntBind $
+                   (pretty "deltas =" <+> align (pretty deltas)))
+    pure (emptyDeltaAt (gammaTcLevel gamma))
+#+end_src
+
+* Conclusion
+Ignore the ~withDeriv~ stuff for now. ~withDeriv~ is an incredibly interesting piece of the typechecker, and it deserves its own, separate blogpost. For now, it suffices to know that it records which typing rules fire, and we can use that to build the typing derivation of the program itself. And we are done! HTC now supports Or-patterns!
+
+* References
