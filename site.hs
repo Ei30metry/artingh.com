@@ -9,6 +9,7 @@ import Text.Pandoc.Options
 import Text.Pandoc.Walk
 import Text.Regex
 import Control.Monad.Error.Class
+import Data.Maybe (isJust)
 
 main :: IO ()
 main = hakyllWith config $ do
@@ -46,10 +47,16 @@ main = hakyllWith config $ do
     compile $ do
       ident <- getUnderlying
       toc   <- getMetadataField ident "toc"
-      writerSettings <- case toc of
-            Just _  -> either (throwError . (: []) . show) pure myWriterOptionsWithToc
-            Nothing -> pure myWriterOptions
-      dPandocCompilerWith defaultHakyllReaderOptions writerSettings
+      doc   <- getResourceBody >>= readPandocWith defaultHakyllReaderOptions
+      tocItem <- case toc of
+        Nothing -> makeItem ""
+        Just _  -> either (throwError . (: []) . show)
+                          (\o -> pure (writePandocWith o doc))
+                          tocWriterOptions
+      _ <- saveSnapshot "toc" tocItem
+      let bodyOpts = myWriterOptions { writerNumberSections = isJust toc }
+          body     = fmap demoteHeaders (writePandocWith bodyOpts doc)
+      pure body
         >>= saveSnapshot "content"
         >>= loadAndApplyTemplate "templates/post.html" (postCtxWithTags tags)
         >>= loadAndApplyTemplate "templates/default.html" (postCtxWithTags tags)
@@ -122,8 +129,9 @@ feedCtx tags = postCtxWithTags tags <> bodyField "description"
 
 postCtxWithTags :: Tags -> Context String
 postCtxWithTags tags =
-    tagsField "tags" tags <>
-    postCtx
+  tocCtx <>
+  tagsField "tags" tags <>
+  postCtx
 
 feedConfiguration :: FeedConfiguration
 feedConfiguration = FeedConfiguration
@@ -155,11 +163,12 @@ config
       | otherwise
       = ignoreFile defaultConfiguration path
 
-myWriterOptionsWithToc :: Either PandocError WriterOptions
-myWriterOptionsWithToc = do
-  tempRes <- runPure . runWithDefaultPartials $ compileTemplate "" "$toc$\n$body$"
+tocWriterOptions :: Either PandocError WriterOptions
+tocWriterOptions = do
+  tempRes <- runPure . runWithDefaultPartials $
+               compileTemplate "" "$if(toc)$$toc$$endif$"
   case tempRes of
-    Left err -> Left (PandocTemplateError (pack err))
+    Left err   -> Left (PandocTemplateError (pack err))
     Right temp ->
       pure defaultHakyllWriterOptions
         { writerTableOfContents = True
@@ -167,3 +176,8 @@ myWriterOptionsWithToc = do
         , writerTOCDepth        = 3
         , writerTemplate        = Just temp
         }
+
+tocCtx :: Context String
+tocCtx = field "tocHtml" $ \item -> do
+  t <- loadSnapshotBody (itemIdentifier item) "toc"
+  if null t then noResult "no toc" else pure t

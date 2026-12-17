@@ -47,30 +47,33 @@
 
     <main role="main">
       <h1>Productive doom scrolling</h1>
-      <article>
-  <section class="header">
-    <div class="info">
-        Posted on 2026-12-15
+      <div class="post-layout">
+  
+  <article>
+    <section class="header">
+      <div class="info">
+          Posted on 2026-12-15
+          
+              by Artin Ghasivand
+          
+      </div>
+      <div class="info">
         
-            by Artin Ghasivand
+        Tags: <a title="All pages tagged 'reflection'." href="../../tags/reflection.html" rel="tag">reflection</a>, <a title="All pages tagged 'AI'." href="../../tags/AI.html" rel="tag">AI</a>, <a title="All pages tagged 'HTC'." href="../../tags/HTC.html" rel="tag">HTC</a>, <a title="All pages tagged 'haskell'." href="../../tags/haskell.html" rel="tag">haskell</a>
         
-    </div>
-    <div class="info">
-      
-      Tags: <a title="All pages tagged 'reflection'." href="../../tags/reflection.html" rel="tag">reflection</a>, <a title="All pages tagged 'AI'." href="../../tags/AI.html" rel="tag">AI</a>, <a title="All pages tagged 'HTC'." href="../../tags/HTC.html" rel="tag">HTC</a>, <a title="All pages tagged 'haskell'." href="../../tags/haskell.html" rel="tag">haskell</a>
-      
-    </div>
-  </section>
-  <section>
-        <p>I want to admit something I’m not proud of: Parts of <a href="https://gitlab.haskell.org/Ei30metry/haskell/-/tree/wip/pat-con-check-givens?ref_type=heads">HTC</a> were written with the help of LLMs. The reason I’m not proud of it has to do with the quality, and the feeling I had while writing them. The parts in question are hviz (the web app), htc-server, and hbuild, the build system. I’ve been using LLMs ever since GPT4, but as a glorified search engine and nothing more. Nowadays they can do a lot more than that, and that’s the biggest problem of them all. The parts I listed were edited and pasted in the codebase by me, not agents. I bought a Claude subscription last month, gave agentic coding a try, and it felt … well, terrible. I couldn’t do it. I used <a href="https://github.com/manzaltu/claude-code-ide.el">claude-code-ide</a> to get a taste of agentic programming, so I was in my happy place while doing it: Using Emacs and Ediff. But it still didn’t feel right.</p>
+      </div>
+    </section>
+    <section>
+          <p>I want to admit something I’m not proud of: Parts of <a href="https://gitlab.haskell.org/Ei30metry/haskell/-/tree/wip/pat-con-check-givens?ref_type=heads">HTC</a> were written with the help of LLMs. The reason I’m not proud of it has to do with the quality, and the feeling I had while writing them. The parts in question are hviz (the web app), htc-server, and hbuild, the build system. I’ve been using LLMs ever since GPT4, but as a glorified search engine and nothing more. Nowadays they can do a lot more than that, and that’s the biggest problem of them all. The parts I listed were edited and pasted in the codebase by me, not agents. I bought a Claude subscription last month, gave agentic coding a try, and it felt … well, terrible. I couldn’t do it. I used <a href="https://github.com/manzaltu/claude-code-ide.el">claude-code-ide</a> to get a taste of agentic programming, so I was in my happy place while doing it: Using Emacs and Ediff. But it still didn’t feel right.</p>
 <p>Last night I used GPT to make some changes to hviz, which is written in <a href="https://www.haskell.org/">Haskell</a> with the <a href="https://haskell-miso.org/">miso</a> package. I got a lot of things done. I have no frontend experience, and I didn’t want to kickstart another yak shaving session. “I” added: A button that extends the proof-node panel with the parent node’s gamma, a resizable left pane with a new Haskell-purple theme, and some more stuff that I don’t remember at the top of my head – which is an insane thing to say and goes to show how many boxes you get to tick off with the help of LLMs. Oh, I refactored hbuild’s SVG generation too. It’s now incredibly fast. All hunky-dory, right? No. Throughout all this time, I felt like I wasn’t doing anything. It felt like I was doom scrolling, only this time, I wasn’t feeling unproductive. I looked at the clock and realized around four to five hours had passed, and it felt like something had reached out – probably the LLM .. – and swirled the clocks hands. As if it had closed my eyes, snatched a big chunk of time, and tweaked the clock hands accordingly. It felt terrible. The binge-watching-two-seasons-of “insert your favorite show” kind of terrible. The fuck-you-Zuckerberg-where-did-the-last-hour-go kind of terrible. Which is, to be short, the “I just wasted my time” kind of terrible. But that’s not true, I hadn’t “wasted” my time; not by productivity standards!</p>
 <p>I keep going back to the day I decided I wanted to work on adding dependent types to Haskell – <a href="https://discourse.haskell.org/t/ann-experimental-dependent-types-in-haskell-fork/15214?u=ei30metry">the irony</a> … – and what motivated me. Let’s go even further back in time: the time I decided I wanted to switch from a biology major in high school, and get into computer science. When I reminisce about those days, what I remember is not the tasks I ticked off, or when my first program compiled and did what I intended it to do; yes, those too, but not mainly. What I remember is the joy I felt by doing those things. The joy I felt while studying those things. I was reading <a href="https://www.manning.com/books/get-programming-with-haskell">Get programming with Haskell</a> and Jon Hopkins’s <a href="https://youtu.be/ryFGMkkckaM?si=r7TYnVXGQrP9M15P">Monsters theme</a> was pushing me through Charles Darwin’s feelings when he discovered natural selection: I felt like I was understanding the universe I was born into. One typeclass at a time. I saw this funny operator (&lt;*&gt;), which let you do function application without having to think about the enclosing context: Is this function in a failable context? Is the argument in a failable context? What about a non-deterministic context? What about …. Yes. Who cares. Just do: <code>Just (*) &lt;*&gt; Just 2 &lt;*&gt; Just 3</code>, and you will get: <code>Just 6</code>!
 Just do <code>(+) &lt;$&gt; [1,2,3,4] &lt;*&gt; [5,6,7]</code>, and you will get all the possible combinations of adding the elements of the first list to the second one. My mind was blown. I got shivers down my spine. That’s what was missing from last night’s coding session. It felt like I didn’t learn anything. It felt like “I” didn’t create anything.</p>
 <p>I hope we still see the value of thinking about these details, and in return, learn something about the world we live in. That’s what all of this comes down to for me. I hope someday, some kid will see the <a href="https://hackage-content.haskell.org/package/base-4.22.1.0/docs/Prelude.html#t:Applicative">Applicative</a> type class and have his mind blown by the sheer power of abstraction, or the rather simple idea of scope, or what it means for something to be ambiguous, and then think to himself “The other day John told Barbara he bought a new car. How did Barbara know who ‘he’ is? Hmm, this is kind of like when you have an <code>x : a</code>, but you don’t know in what context <code>x</code> has type <code>a</code>. Wow! I wonder what’s the relationship between scope in formal language and scope in natural language.” These small discoveries were what kept me going, and what <em>keeps</em> me going. In a way, that’s all that will be left – which is enough. I worry we’ll have more and more people approaching intellectual activity as a means to an end. I hope the scale balances itself by having more people approaching intellectual activities for their own sake. This is not a straightforward thing. These two are not mutually exclusive. I’m sure some of the best mathematicians and scientists wanted to get something done, which in turn forced them to think about the details, and in turn, they fell in love with the craft itself.</p>
 <p>I hope we don’t ruin the fun of creation and discovery for the next generation. And I hope you don’t ruin the fun for yourself either.
 For fun is what drives creativity.</p>
-  </section>
-</article>
+    </section>
+  </article>
+</div>
 
     </main>
 

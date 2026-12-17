@@ -1,18 +1,26 @@
-<article>
-  <section class="header">
-    <div class="info">
-        Posted on $date$
-        $if(author)$
-            by $author$
+<div class="post-layout$if(tocHtml)$ has-toc$endif$">
+  $if(tocHtml)$
+  <aside class="toc-sidebar">
+    <strong>Contents</strong>
+    $tocHtml$
+  </aside>
+  $endif$
+  <article>
+    <section class="header">
+      <div class="info">
+          Posted on $date$
+          $if(author)$
+              by $author$
+          $endif$
+      </div>
+      <div class="info">
+        $if(tags)$
+        Tags: $tags$
         $endif$
-    </div>
-    <div class="info">
-      $if(tags)$
-      Tags: $tags$
-      $endif$
-    </div>
-  </section>
-  <section>
-        $body$
-  </section>
-</article>
+      </div>
+    </section>
+    <section>
+          $body$
+    </section>
+  </article>
+</div>

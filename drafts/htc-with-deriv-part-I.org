@@ -173,7 +173,7 @@ data DerivNode =
     , derivNodeChildren :: [DerivId]
     } deriving Show
 #+end_src
-For performance purposes, we are going to represent our proof-tree as a DAG implemented using Haskell's ~IntMap~.
+For performance purposes, we are going to represent our proof-tree using Haskell's ~IntMap~.
 #+begin_src haskell
 newtype ProofTree =
   MkProofTree
@@ -255,3 +255,6 @@ Interestingly enough, using this we can get a list of the exact unification vari
 
 * TODO But, ACTUALLYYYYY, real typecheckers are not so fine-grained and aren't direct implementations of clean specs!
 First of all, that's a shame! Second of all, the problem of generating something equivalent to the ~ruleName~ field of our ~ProofNode~ datatype is left as an exercise for the reader.
+
+* Next part
+In the next part we'll make sure our withDeriv functon can handle typechecking failures and even assertion failures!
