@@ -1,6 +1,6 @@
 ---
 title: Introducing HTC, The Haskell Typechecker
-date: 2025-09-27
+date: 2026-12-15
 tags: HTC, Haskell
 ---
 

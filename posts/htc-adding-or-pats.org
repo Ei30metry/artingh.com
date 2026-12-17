@@ -2,7 +2,7 @@
 author: Artin Ghasivand
 title: Adding OrPatterns to HTC
 tags: HTC, Haskell
-date: 2026-01-02
+date: 2026-12-17
 toc: true
 ---
 
